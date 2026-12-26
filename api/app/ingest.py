@@ -1,7 +1,8 @@
-"""MQTT in: receives readings, checks each one, remembers the latest of each sensor and stores it."""
+"""MQTT in: checks each reading and passes it on. Also receives the simulator's fault status."""
 
 import asyncio
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
@@ -14,6 +15,7 @@ from app import config
 log = logging.getLogger("ingest")
 
 SENSOR_TOPIC = "boat/usv1/sensor/+"
+STATUS_TOPIC = "boat/usv1/status/faults"
 
 
 class Strict(BaseModel):
@@ -78,6 +80,16 @@ class ImuMessage(Message):
 MESSAGES = {"gps": GpsMessage, "battery": BatteryMessage, "imu": ImuMessage}
 
 
+class ActiveFault(Strict):
+    sensor: str | None
+    fault: str
+
+
+class FaultStatus(Strict):
+    active: list[ActiveFault]
+    last_command_id: str | None
+
+
 class Rejected(Exception):
     """A message we will not use. The text is the reason."""
 
@@ -111,6 +123,11 @@ class Ingest:
         self.accepted = 0
         self.rejected = 0
         self.last_rejection = None
+        self.status = None  # the simulator's latest FaultStatus
+        self.status_at = None  # monotonic
+
+    def simulator_up(self):
+        return self.status_at is not None and time.monotonic() - self.status_at <= config.SIMULATOR_TIMEOUT
 
     async def run(self):
         while True:
@@ -118,7 +135,8 @@ class Ingest:
                 async with aiomqtt.Client(config.MQTT_HOST, username="api", password=config.MQTT_API_PASSWORD,
                                           protocol=aiomqtt.ProtocolVersion.V5) as client:
                     # retainAsPublished (MQTT 5) keeps the retain flag, so we can refuse retained messages.
-                    await client.subscribe(SENSOR_TOPIC, options=SubscribeOptions(qos=1, retainAsPublished=True))
+                    options = SubscribeOptions(qos=1, retainAsPublished=True)
+                    await client.subscribe([(SENSOR_TOPIC, options), (STATUS_TOPIC, options)])
                     self.connected = True
                     log.info("connected to the broker")
                     async for message in client.messages:
@@ -132,6 +150,22 @@ class Ingest:
     def handle(self, message):
         received_at = datetime.now(timezone.utc)  # stamp before anything else
         topic = message.topic.value
+        if topic == STATUS_TOPIC:
+            self.handle_status(message)
+        else:
+            self.handle_reading(topic, message, received_at)
+
+    def handle_status(self, message):
+        if message.retain:
+            return  # an old status must not look current
+        try:
+            self.status = FaultStatus.model_validate_json(message.payload)
+        except ValidationError as error:
+            log.warning("bad status message ignored: %s", error)
+            return
+        self.status_at = time.monotonic()
+
+    def handle_reading(self, topic, message, received_at):
         try:
             reading = check(topic, message.payload, message.retain, received_at)
             recorded_at = reading.recorded_at.astimezone(timezone.utc)
@@ -149,5 +183,6 @@ class Ingest:
 
     def reject(self, topic, reason, at):
         self.rejected += 1
-        self.last_rejection = {"at": at, "topic": topic, "reason": reason}
+        self.last_rejection = {"at": at.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+                               "topic": topic, "reason": reason}
         log.warning("rejected message on %s: %s", topic, reason)

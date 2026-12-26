@@ -9,10 +9,22 @@ router = APIRouter()
 
 @router.get("/health")
 async def health(request: Request):
-    database = "up" if await request.app.state.db.is_up() else "down"
-    broker = "up" if request.app.state.ingest.connected else "down"
-    status = "ok" if database == broker == "up" else "degraded"
-    return {"status": status, "database": database, "broker": broker}
+    """Always 200, so the answer can be read even when something is broken."""
+    state = request.app.state
+    parts = {
+        "database": await state.db.is_up(),
+        "broker": state.ingest.connected,
+        "simulator": state.ingest.simulator_up(),
+    }
+    return {
+        "status": "ok" if all(parts.values()) else "degraded",
+        **{name: "up" if up else "down" for name, up in parts.items()},
+        "readings_accepted": state.ingest.accepted,
+        "readings_rejected": state.ingest.rejected,
+        "readings_waiting": len(state.writer.waiting),
+        "readings_dropped": state.writer.dropped,
+        "last_rejection": state.ingest.last_rejection,
+    }
 
 
 @router.get("/sensors")

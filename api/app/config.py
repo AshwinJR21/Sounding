@@ -17,3 +17,4 @@ MAX_FUTURE = env("MAX_FUTURE", 1.0)  # seconds a recorded_at may be ahead of our
 WRITE_EVERY = env("WRITE_EVERY", 0.2)  # seconds between database writes
 BATCH_SIZE = env("BATCH_SIZE", 1000)  # most readings in one write
 WAITING_LIMIT = env("WAITING_LIMIT", 13200)  # most readings kept while the database is down
+SIMULATOR_TIMEOUT = env("SIMULATOR_TIMEOUT", 3.0)  # seconds without a status before it is "down"

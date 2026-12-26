@@ -35,6 +35,7 @@ async def lifespan(app):
     writer = Writer(db)
     ingest = Ingest(writer)
     app.state.db = db
+    app.state.writer = writer
     app.state.ingest = ingest
     tasks = [start("MQTT", ingest.run()), start("database writer", writer.run())]
     yield
