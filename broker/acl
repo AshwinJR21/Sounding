@@ -1,0 +1,9 @@
+user sim
+topic write boat/usv1/sensor/+
+topic write boat/usv1/status/faults
+topic read boat/usv1/cmd/faults
+
+user api
+topic read boat/usv1/sensor/+
+topic read boat/usv1/status/faults
+topic write boat/usv1/cmd/faults

@@ -17,5 +17,22 @@ services:
       retries: 20
     restart: unless-stopped
 
+  broker:
+    image: eclipse-mosquitto:2.0.23
+    command: ["sh", "/entrypoint.sh"]
+    environment:
+      MQTT_SIM_PASSWORD: ${MQTT_SIM_PASSWORD:-sim-secret}
+      MQTT_API_PASSWORD: ${MQTT_API_PASSWORD:-api-secret}
+    volumes:
+      - ./broker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./broker/acl:/mosquitto/config/acl:ro
+      - ./broker/entrypoint.sh:/entrypoint.sh:ro
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "1883"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
 volumes:
   db-data:
