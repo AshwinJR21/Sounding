@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict
 
 from app import config
-from app.auth import User, api_error, current_user
+from app.auth import User, api_error, current_user, operator_to
 from app.db import is_outage
 from app.rules import iso
 
@@ -70,6 +70,22 @@ async def health(request: Request):
 @router.get("/alerts", dependencies=[Depends(current_user)])
 async def alerts(request: Request):
     return {"alerts": [alert.to_json() for alert in request.app.state.alerts.newest_first()]}
+
+
+@router.post("/alerts/{alert_id}/acknowledge")
+async def acknowledge(alert_id: int, request: Request, user: User = Depends(operator_to("acknowledge alerts"))):
+    try:
+        alert, is_new = await request.app.state.alerts.acknowledge(alert_id, user.name, datetime.now(timezone.utc))
+    except Exception as error:
+        if not is_outage(error):
+            raise
+        raise api_error(503, "unavailable", "The database is down, so the acknowledgement was not saved.") from None
+    if alert is None:
+        raise api_error(404, "not_found", "No alert with that id.")
+    if not is_new:
+        raise api_error(409, "already_acknowledged",
+                        f"Already acknowledged by {alert.acknowledged_by} at {iso(alert.acknowledged_at)}.")
+    return alert.to_json()
 
 
 @router.get("/sensors", dependencies=[Depends(current_user)])

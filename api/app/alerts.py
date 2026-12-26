@@ -1,4 +1,4 @@
-"""Opens and resolves alerts. All open alerts, and the newest others, live in memory."""
+"""Opens, resolves and acknowledges alerts. All open alerts, and the newest others, live in memory."""
 
 import asyncio
 import logging
@@ -52,6 +52,7 @@ class Alerts:
         self.next_id = 1
         self.items = {}  # id -> Alert
         self.unsaved = {}  # id -> Alert, waiting to be written to the database
+        self.acknowledging = asyncio.Lock()  # one acknowledgement at a time
 
     async def load(self):
         """Reads back the alerts from before a restart."""
@@ -83,6 +84,22 @@ class Alerts:
             self._changed(alert)
         self._group_under_link()
         self._forget_old()
+
+    async def acknowledge(self, alert_id, username, now):
+        """Returns (alert, True) on success, (alert, False) if it was already acknowledged,
+        and (None, False) if there is no such alert. Acknowledging does not resolve.
+
+        The database is written before memory changes, so an acknowledgement is never lost silently.
+        """
+        async with self.acknowledging:
+            alert = self.items.get(alert_id)
+            if alert is None or alert.acknowledged_by:
+                return alert, False
+            await self.db.save_alert(alert)  # the acknowledgement refers to this row
+            who, when, is_new = await self.db.insert_acknowledgement(alert_id, username, now)
+            alert.acknowledged_by, alert.acknowledged_at = who, when
+            self._changed(alert)
+            return alert, is_new
 
     def _group_under_link(self):
         """Silent alerts open on every sensor at once mean the link, so mark them. Never unmarked."""

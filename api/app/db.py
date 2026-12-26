@@ -87,6 +87,17 @@ class Database:
             "WHERE sensor_id = $1 AND recorded_at >= $2 ORDER BY recorded_at", sensor_id, since)
         return [(row["recorded_at"], json.loads(row["value"]), row["is_late"]) for row in rows]
 
+    async def insert_acknowledgement(self, alert_id, username, at):
+        """Stores it unless the alert has one already. Returns (who, when, is_new) as stored."""
+        inserted = await self.pool.fetchval(
+            "INSERT INTO acknowledgements (alert_id, username, acknowledged_at) VALUES ($1, $2, $3) "
+            "ON CONFLICT (alert_id) DO NOTHING RETURNING alert_id", alert_id, username, at)
+        if inserted is not None:
+            return username, at, True
+        row = await self.pool.fetchrow(
+            "SELECT username, acknowledged_at FROM acknowledgements WHERE alert_id = $1", alert_id)
+        return row["username"], row["acknowledged_at"], False
+
     async def next_alert_id(self):
         return await self.pool.fetchval("SELECT COALESCE(MAX(id), 0) + 1 FROM alerts")
 

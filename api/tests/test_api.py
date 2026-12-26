@@ -151,3 +151,31 @@ def test_bad_history_requests():
         assert_error(get(f"/sensors/gps/history?seconds={seconds}", token), 422, "invalid_input")
     assert_error(get("/sensors/gps/history"), 401, "not_logged_in")
     assert_error(httpx.post(URL + "/sensors/gps/history"), 405, "method_not_allowed")
+
+
+# Acknowledging
+
+def post(path, token=None, **options):
+    return httpx.post(URL + path, headers=bearer(token), **options)
+
+
+def test_a_viewer_cannot_acknowledge_even_by_claiming_to_be_an_operator():
+    token = log_in("viewer")
+    assert_error(post("/alerts/1/acknowledge", token), 403, "forbidden")
+    assert_error(post("/alerts/1/acknowledge", token, json={"role": "operator"}), 403, "forbidden")
+
+
+def test_a_role_inside_the_token_is_ignored():
+    forged = make_token(OWN_SECRET, role="operator")
+    assert own_auth().user_for(forged).role == "viewer"
+    if os.environ.get("JWT_SECRET"):  # then the test can sign a token the server accepts
+        forged = make_token(os.environ["JWT_SECRET"], role="operator")
+        assert_error(post("/alerts/1/acknowledge", forged), 403, "forbidden")
+
+
+def test_bad_acknowledge_requests():
+    token = log_in("operator")
+    assert_error(post("/alerts/999999999/acknowledge", token), 404, "not_found")
+    assert_error(post("/alerts/abc/acknowledge", token), 422, "invalid_input")
+    assert_error(post("/alerts/1/acknowledge"), 401, "not_logged_in")
+    assert_error(get("/alerts/1/acknowledge", token), 405, "method_not_allowed")
