@@ -47,11 +47,17 @@ def reason_for(sensor_id, kind):
 
 
 class Alerts:
-    def __init__(self, db=None, next_id=1):
+    def __init__(self, db=None):
         self.db = db
-        self.next_id = next_id
+        self.next_id = 1
         self.items = {}  # id -> Alert
         self.unsaved = {}  # id -> Alert, waiting to be written to the database
+
+    async def load(self):
+        """Reads back the alerts from before a restart."""
+        self.next_id = await self.db.next_alert_id()
+        for row in await self.db.load_alerts(config.KEPT_ALERTS):
+            self.items[row["id"]] = Alert(**row)
 
     def open_alerts(self):
         return [alert for alert in self.items.values() if alert.resolved_at is None]

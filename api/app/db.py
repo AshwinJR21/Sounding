@@ -9,6 +9,7 @@ from pathlib import Path
 import asyncpg
 
 from app import config
+from app.rules import Reading
 
 log = logging.getLogger("db")
 
@@ -49,6 +50,29 @@ class Database:
             return True
         except Exception:  # any failure at all means "down"
             return False
+
+    async def latest_reading(self, sensor_id):
+        row = await self.pool.fetchrow(
+            "SELECT sensor_id, seq, recorded_at, received_at, value, is_late FROM readings "
+            "WHERE sensor_id = $1 ORDER BY recorded_at DESC LIMIT 1", sensor_id)
+        return Reading(**{**row, "value": json.loads(row["value"])}) if row else None
+
+    async def recent_on_time_values(self, sensor_id, limit):
+        """Newest first."""
+        rows = await self.pool.fetch(
+            "SELECT value FROM readings WHERE sensor_id = $1 AND NOT is_late "
+            "ORDER BY recorded_at DESC LIMIT $2", sensor_id, limit)
+        return [json.loads(row["value"]) for row in rows]
+
+    async def load_alerts(self, newest):
+        """Every open alert, and the newest ones, with who acknowledged each."""
+        return await self.pool.fetch(
+            """
+            SELECT a.id, a.sensor_id, a.type, a.reason, a.is_link, a.opened_at, a.resolved_at,
+                   k.username AS acknowledged_by, k.acknowledged_at
+            FROM alerts a LEFT JOIN acknowledgements k ON k.alert_id = a.id
+            WHERE a.resolved_at IS NULL OR a.id IN (SELECT id FROM alerts ORDER BY id DESC LIMIT $1)
+            """, newest)
 
     async def next_alert_id(self):
         return await self.pool.fetchval("SELECT COALESCE(MAX(id), 0) + 1 FROM alerts")

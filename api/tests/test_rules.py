@@ -226,3 +226,47 @@ def test_only_the_newest_alerts_and_the_open_ones_are_kept():
         alerts.update({("battery", "frozen")}, wall(i))
     assert len(alerts.items) == 201
     assert 1 in alerts.items
+
+
+# After an API restart
+
+def stored(name, t):
+    return Reading(name, 5, wall(t), wall(t), dict(VALUES[name]))
+
+
+def test_restored_data_is_silent_never_live():
+    boat = Boat(started=1000)
+    boat.restore("gps", stored("gps", 999.9), [dict(GPS)], set())
+    assert state(boat, "gps", 1000) == "SILENT"
+
+
+def test_a_frozen_battery_is_still_not_live_after_a_restart():
+    boat = Boat(started=1000)
+    boat.restore("battery", stored("battery", 999), [dict(BATTERY)] * 30, {"frozen"})
+    assert state(boat, "battery", 1000) == "SILENT"
+    assert ("battery", "frozen") in boat.active_faults(1000)
+    send(boat, "battery", 1001)
+    assert state(boat, "battery", 1001) == "FROZEN"
+
+
+def test_an_open_frozen_alert_keeps_the_count_at_the_limit():
+    boat = Boat(started=1000)
+    boat.restore("gps", stored("gps", 999), [dict(GPS)], {"frozen"})
+    assert count(boat, "gps") == 10
+
+
+def test_the_count_is_rebuilt_from_the_newest_identical_values():
+    boat = Boat(started=1000)
+    other = {"lat": 1.0, "lon": 1.0}
+    boat.restore("gps", stored("gps", 999), [GPS, GPS, GPS, other, GPS], set())
+    assert count(boat, "gps") == 3
+
+
+def test_an_open_silent_alert_stays_open_until_an_on_time_reading():
+    boat = Boat(started=1000)
+    boat.restore("gps", stored("gps", 900), [dict(GPS)], {"silent"})
+    assert ("gps", "silent") in boat.active_faults(1000.1)  # well inside the 10 s grace
+    send(boat, "gps", 1001, age=5)  # late, so it does not count
+    assert ("gps", "silent") in boat.active_faults(1001)
+    send(boat, "gps", 1002)
+    assert ("gps", "silent") not in boat.active_faults(1002)

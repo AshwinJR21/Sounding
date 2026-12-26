@@ -39,12 +39,25 @@ async def check_rules(boat, alerts):
         await asyncio.sleep(config.RULE_CHECK_EVERY)
 
 
+async def restore(db, boat, alerts):
+    """Rebuilds what we knew before a restart, so that a fault does not vanish with it."""
+    await alerts.load()
+    open_alerts = alerts.open_alerts()
+    for name, limits in config.SENSORS.items():
+        boat.restore(name, await db.latest_reading(name),
+                     await db.recent_on_time_values(name, limits.frozen_after),
+                     {alert.type for alert in open_alerts if alert.sensor_id == name})
+    if any(alert.type == "burst" for alert in open_alerts):
+        boat.last_late = time.monotonic()  # so it resolves after the usual quiet seconds
+
+
 @asynccontextmanager
 async def lifespan(app):
     db = await Database.connect()
     await db.apply_schema()
-    alerts = Alerts(db, await db.next_alert_id())
     boat = Boat(started=time.monotonic())
+    alerts = Alerts(db)
+    await restore(db, boat, alerts)
     writer = Writer(db)
     ingest = Ingest(boat, writer)
     app.state.boat = boat

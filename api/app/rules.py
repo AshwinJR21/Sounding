@@ -6,6 +6,7 @@ something arrived. `now_utc` is the wall clock, for the age of a reading.
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from itertools import takewhile
 
 from app import config
 
@@ -37,6 +38,7 @@ class Sensor:
     repeat_count: int = 0  # how many on-time readings in a row had that value
     last_received: float | None = None  # monotonic
     last_on_time: float | None = None  # monotonic
+    silent_carried: bool = False  # a silent alert was still open when the API restarted
 
 
 class Boat:
@@ -44,6 +46,22 @@ class Boat:
         self.started = started  # monotonic
         self.sensors = {name: Sensor() for name in config.SENSORS}
         self.last_late = None  # monotonic; when the link last delivered a late reading
+
+    def restore(self, name, latest, on_time_values, open_types):
+        """Sets up one sensor after an API restart.
+
+        on_time_values are the newest stored ones, newest first. open_types are the types of the
+        alerts still open for this sensor. Nothing counts as received until a new reading arrives.
+        """
+        sensor = self.sensors[name]
+        sensor.latest = latest
+        if on_time_values:
+            newest = on_time_values[0]
+            sensor.last_on_time_value = newest
+            sensor.repeat_count = len(list(takewhile(lambda value: value == newest, on_time_values)))
+        if "frozen" in open_types:
+            sensor.repeat_count = max(sensor.repeat_count, config.SENSORS[name].frozen_after)
+        sensor.silent_carried = "silent" in open_types
 
     def accept(self, reading, now):
         """Takes in a checked reading, and marks it late or on time."""
@@ -86,7 +104,8 @@ class Boat:
         for name, sensor in self.sensors.items():
             limits = config.SENSORS[name]
             if sensor.last_on_time is None:
-                silent = now - self.started >= config.STARTUP_GRACE
+                # Nothing on time since the start. An alert open before a restart stays open.
+                silent = sensor.silent_carried or now - self.started >= config.STARTUP_GRACE
             else:
                 silent = now - sensor.last_on_time > limits.silent_after
             if silent:
