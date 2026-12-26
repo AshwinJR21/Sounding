@@ -104,8 +104,8 @@ def check(topic, payload, retained, now):
 
 
 class Ingest:
-    def __init__(self, db):
-        self.db = db
+    def __init__(self, writer):
+        self.writer = writer
         self.latest = {}  # sensor id -> (value, recorded_at)
         self.connected = False
         self.accepted = 0
@@ -122,14 +122,14 @@ class Ingest:
                     self.connected = True
                     log.info("connected to the broker")
                     async for message in client.messages:
-                        await self.handle(message)
+                        self.handle(message)
             except aiomqtt.MqttError as error:
                 log.warning("broker lost: %s", error)
             finally:
                 self.connected = False
             await asyncio.sleep(1)
 
-    async def handle(self, message):
+    def handle(self, message):
         received_at = datetime.now(timezone.utc)  # stamp before anything else
         topic = message.topic.value
         try:
@@ -145,7 +145,7 @@ class Ingest:
         self.accepted += 1
         value = reading.value.model_dump()
         self.latest[reading.sensor_id] = (value, recorded_at)
-        await self.db.insert_reading(reading.sensor_id, reading.seq, recorded_at, received_at, value)
+        self.writer.add((reading.sensor_id, reading.seq, recorded_at, received_at, value, False))
 
     def reject(self, topic, reason, at):
         self.rejected += 1

@@ -14,3 +14,5 @@ MQTT_API_PASSWORD = env("MQTT_API_PASSWORD", "api-secret")
 # which asyncpg reads by itself.
 
 MAX_FUTURE = env("MAX_FUTURE", 1.0)  # seconds a recorded_at may be ahead of our clock
+WRITE_EVERY = env("WRITE_EVERY", 0.2)  # seconds between database writes
+BATCH_SIZE = env("BATCH_SIZE", 1000)  # most readings in one write

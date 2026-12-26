@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.db import Database
+from app.db import Database, Writer
 from app.ingest import Ingest
 from app.routes import router
 
@@ -32,10 +32,11 @@ def start(name, coroutine):
 async def lifespan(app):
     db = await Database.connect()
     await db.apply_schema()
-    ingest = Ingest(db)
+    writer = Writer(db)
+    ingest = Ingest(writer)
     app.state.db = db
     app.state.ingest = ingest
-    tasks = [start("MQTT", ingest.run())]
+    tasks = [start("MQTT", ingest.run()), start("database writer", writer.run())]
     yield
     for task in tasks:
         task.cancel()
