@@ -34,5 +34,16 @@ services:
       retries: 10
     restart: unless-stopped
 
+  sim:
+    build: ./simulator
+    environment:
+      MQTT_SIM_PASSWORD: ${MQTT_SIM_PASSWORD:-sim-secret}
+      SIM_SEED: ${SIM_SEED:-42}
+    init: true # lets "docker compose stop" end the process at once
+    depends_on:
+      broker:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   db-data:
