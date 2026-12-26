@@ -49,3 +49,5 @@ SENSORS = {
 }
 
 LATE_AFTER = env("LATE_AFTER", 2.0)  # seconds from recorded to received; two 1 Hz periods
+BURST_ENDS_AFTER = env("BURST_ENDS_AFTER", 5.0)  # quiet seconds, so the alert does not flicker in a flush
+STARTUP_GRACE = env("STARTUP_GRACE", 10.0)  # time to connect before a missing sensor alerts

@@ -80,6 +80,24 @@ class Boat:
             return "FROZEN", f"Same value {sensor.repeat_count} times in a row"
         return "LIVE", "Updating normally"
 
+    def active_faults(self, now):
+        """The set of (sensor_id, alert type) that are wrong right now."""
+        faults = set()
+        for name, sensor in self.sensors.items():
+            limits = config.SENSORS[name]
+            if sensor.last_on_time is None:
+                silent = now - self.started >= config.STARTUP_GRACE
+            else:
+                silent = now - sensor.last_on_time > limits.silent_after
+            if silent:
+                faults.add((name, "silent"))
+            # Stays through silence: the count only changes when a new on-time value arrives.
+            if sensor.repeat_count >= limits.frozen_after:
+                faults.add((name, "frozen"))
+        if self.last_late is not None and now - self.last_late < config.BURST_ENDS_AFTER:
+            faults.add(("link", "burst"))
+        return faults
+
     def snapshot(self, now, now_utc):
         """Every sensor, in the shape GET /sensors and /live send."""
         sensors = []

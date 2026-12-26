@@ -109,3 +109,73 @@ def test_a_changed_value_ends_frozen():
     send(boat, "gps", 10, value={"lat": 9.97, "lon": 76.15})
     assert state(boat, "gps", 10) == "LIVE"
     assert count(boat, "gps") == 1
+
+
+# Rules
+
+def feed_all(boat, t):
+    for name in VALUES:
+        send(boat, name, t, value={**VALUES[name], **{next(iter(VALUES[name])): t}})
+
+
+def test_silent_rule_fires_after_the_limit_and_resolves():
+    for name, limit in (("gps", 3), ("battery", 3), ("imu", 0.5)):
+        boat = Boat(started=0)
+        send(boat, name, 100)
+        assert (name, "silent") not in boat.active_faults(100 + limit - 0.01)
+        assert (name, "silent") in boat.active_faults(100 + limit + 0.01)
+        send(boat, name, 110)
+        assert (name, "silent") not in boat.active_faults(110)
+
+
+def test_a_sensor_that_never_reports_alerts_after_10_s_and_not_before():
+    boat = Boat(started=50)
+    assert boat.active_faults(59.99) == set()
+    assert boat.active_faults(60) == {("gps", "silent"), ("battery", "silent"), ("imu", "silent")}
+
+
+def test_frozen_rule_fires_at_the_limit_and_resolves():
+    for name, limit in (("gps", 10), ("battery", 30), ("imu", 20)):
+        boat = Boat(started=0)
+        for i in range(limit - 1):
+            send(boat, name, i * 0.05)
+        assert (name, "frozen") not in boat.active_faults((limit - 2) * 0.05)
+        send(boat, name, limit * 0.05)
+        assert (name, "frozen") in boat.active_faults(limit * 0.05)
+        send(boat, name, limit * 0.05 + 0.05, value={next(iter(VALUES[name])): 1.0})
+        assert (name, "frozen") not in boat.active_faults(limit * 0.05 + 0.05)
+
+
+def test_20_steady_readings_are_normal_for_the_battery_and_a_fault_for_the_imu():
+    boat = Boat(started=0)
+    for i in range(20):
+        send(boat, "battery", i)
+        send(boat, "imu", i)
+    frozen = {fault for fault in boat.active_faults(19) if fault[1] == "frozen"}
+    assert frozen == {("imu", "frozen")}
+
+
+def test_burst_rule_fires_on_a_late_reading_and_ends_after_5_quiet_seconds():
+    boat = Boat(started=0)
+    send(boat, "gps", 100, age=1.99)
+    assert ("link", "burst") not in boat.active_faults(100)
+    send(boat, "gps", 101, age=2.01)
+    assert ("link", "burst") in boat.active_faults(101)
+    assert ("link", "burst") in boat.active_faults(105.99)
+    assert ("link", "burst") not in boat.active_faults(106.01)
+
+
+def test_late_readings_never_clear_a_silent_alert():
+    boat = Boat(started=0)
+    feed_all(boat, 20)
+    for t in (30, 30.1, 30.2):
+        send(boat, "gps", t, age=5)
+        assert ("gps", "silent") in boat.active_faults(t)
+
+
+def test_silent_and_frozen_together():
+    boat = Boat(started=0)
+    for t in range(10):
+        send(boat, "gps", t)
+    assert state(boat, "gps", 20) == "SILENT"
+    assert {("gps", "silent"), ("gps", "frozen")} <= boat.active_faults(20)
