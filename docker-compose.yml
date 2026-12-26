@@ -38,6 +38,7 @@ services:
   api:
     build: ./api
     image: sounding-api
+    pull_policy: never # built here; without this, a first run first tries to download it
     environment:
       PGHOST: db
       PGUSER: sounding
@@ -90,6 +91,7 @@ services:
   # Not started by "docker compose up". Run it with: docker compose run --rm measure <mode>
   measure:
     image: sounding-api
+    pull_policy: never
     profiles: ["tools"]
     entrypoint: ["python", "/scripts/measure.py"]
     environment:
