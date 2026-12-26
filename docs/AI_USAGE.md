@@ -5,6 +5,7 @@
 Claude Code (model Claude Sonnet 5.6) wrote all the code, configuration, tests, sample scripts, the
 measurement script and the documentation in this repository, working from written build instructions that
 Ashwin provided. It made one commit per task, plus two small fixes found during the final checks, in one session on 26 December 2026.
+Claude Code (model Claude Opus 5.6) later redesigned the page at Ashwin's request, and wrote `SCALING.md` and `VIDEO_SCRIPT.md`.
 
 ## How it was checked
 
