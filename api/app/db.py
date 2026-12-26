@@ -2,12 +2,15 @@
 
 import asyncio
 import json
+import logging
 from collections import deque
 from pathlib import Path
 
 import asyncpg
 
 from app import config
+
+log = logging.getLogger("db")
 
 SCHEMA = Path(__file__).with_name("schema.sql")
 
@@ -18,13 +21,21 @@ INSERT_READING = """
 """  # a duplicate is skipped, so writing the same reading twice is harmless
 
 
+def is_outage(error):
+    """True if the database could not be reached, False if it refused what we sent."""
+    if isinstance(error, ValueError):  # asyncpg could not even encode a value
+        return False
+    return isinstance(error, (OSError, TimeoutError, asyncpg.InterfaceError, asyncpg.PostgresConnectionError,
+                              asyncpg.TooManyConnectionsError, asyncpg.exceptions.OperatorInterventionError))
+
+
 class Database:
     def __init__(self, pool):
         self.pool = pool
 
     @classmethod
     async def connect(cls):
-        return cls(await asyncpg.create_pool(min_size=1, max_size=5, timeout=5, command_timeout=5))
+        return cls(await asyncpg.create_pool(min_size=0, max_size=5, timeout=5, command_timeout=5))
 
     async def close(self):
         await self.pool.close()
@@ -48,21 +59,61 @@ class Database:
 
 
 class Writer:
-    """Collects readings and writes them to the database in batches."""
+    """Collects readings and writes them to the database in batches.
+
+    While the database is down the readings wait here and are written when it returns.
+    """
 
     def __init__(self, db):
         self.db = db
         self.waiting = deque()
+        self.dropped = 0  # readings given up on: too many waiting, or refused by the database
 
     def add(self, row):
         self.waiting.append(row)
+        self._trim()
+
+    def _trim(self):
+        while len(self.waiting) > config.WAITING_LIMIT:
+            self.waiting.popleft()  # the oldest
+            self.dropped += 1
 
     async def run(self):
         while True:
             await asyncio.sleep(config.WRITE_EVERY)
-            await self.flush()
+            try:
+                await self.flush()
+            except Exception as error:
+                if not is_outage(error):
+                    raise
+                log.warning("database unreachable, %d readings waiting: %r", len(self.waiting), error)
+                await asyncio.sleep(1)
 
     async def flush(self):
         while self.waiting:
-            count = min(config.BATCH_SIZE, len(self.waiting))
-            await self.db.insert_readings([self.waiting.popleft() for _ in range(count)])
+            batch = [self.waiting.popleft() for _ in range(min(config.BATCH_SIZE, len(self.waiting)))]
+            try:
+                await self._write(batch)
+            except BaseException:
+                self.waiting.extendleft(reversed(batch))  # back to the front, in the same order
+                self._trim()
+                raise
+
+    async def _write(self, batch):
+        try:
+            await self.db.insert_readings(batch)
+        except Exception as error:
+            if is_outage(error):
+                raise
+            # Something in the batch was refused. Find it, so it does not block the others.
+            for row in batch:
+                await self._write_one(row)
+
+    async def _write_one(self, row):
+        try:
+            await self.db.insert_readings([row])
+        except Exception as error:
+            if is_outage(error):
+                raise
+            self.dropped += 1
+            log.error("row refused by the database: %r: %r", row, error)

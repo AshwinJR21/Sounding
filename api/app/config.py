@@ -16,3 +16,4 @@ MQTT_API_PASSWORD = env("MQTT_API_PASSWORD", "api-secret")
 MAX_FUTURE = env("MAX_FUTURE", 1.0)  # seconds a recorded_at may be ahead of our clock
 WRITE_EVERY = env("WRITE_EVERY", 0.2)  # seconds between database writes
 BATCH_SIZE = env("BATCH_SIZE", 1000)  # most readings in one write
+WAITING_LIMIT = env("WAITING_LIMIT", 13200)  # most readings kept while the database is down
