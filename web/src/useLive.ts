@@ -1,7 +1,7 @@
 // The /live WebSocket: reconnects, and decides whether what is on screen is still live.
 
 import { useEffect, useState } from "react";
-import type { Snapshot } from "./api";
+import { getAlerts, type Alert, type Snapshot } from "./api";
 
 const STALE_AFTER = 2000; // ms without a snapshot before the screen counts as disconnected
 const RETRY_AFTER = 2000;
@@ -10,6 +10,7 @@ const LOGGED_OUT = 4401;
 
 export function useLive(onLoggedOut: () => void) {
   const [latest, setLatest] = useState<{ snapshot: Snapshot; at: number } | null>(null);
+  const [alerts, setAlerts] = useState(new Map<number, Alert>()); // by id
   const [now, setNow] = useState(() => performance.now());
   const [started] = useState(() => performance.now());
 
@@ -22,9 +23,24 @@ export function useLive(onLoggedOut: () => void) {
       heardAt = performance.now();
       const scheme = location.protocol === "https:" ? "wss" : "ws";
       socket = new WebSocket(`${scheme}://${location.host}/live`);
+      const opened = socket;
+      socket.onopen = () => {
+        setAlerts(new Map()); // they may have changed while we were away
+        getAlerts().then(
+          // Changes that arrived on the socket meanwhile are newer, so they win.
+          ({ alerts }) => {
+            if (socket !== opened) return;
+            setAlerts((current) => new Map([...alerts.map((a) => [a.id, a] as const), ...current]));
+          },
+          () => socket === opened && reconnect(),
+        );
+      };
       socket.onmessage = (event) => {
         const message = JSON.parse(event.data);
-        if (message.type !== "snapshot") return;
+        if (message.type === "alert") {
+          setAlerts((current) => new Map(current).set(message.alert.id, message.alert));
+          return;
+        }
         heardAt = performance.now();
         setLatest({ snapshot: message, at: heardAt });
       };
@@ -36,7 +52,7 @@ export function useLive(onLoggedOut: () => void) {
 
     function drop() {
       if (socket) {
-        socket.onmessage = socket.onclose = null;
+        socket.onopen = socket.onmessage = socket.onclose = null;
         socket.close();
         socket = null;
       }
@@ -67,6 +83,7 @@ export function useLive(onLoggedOut: () => void) {
 
   return {
     snapshot: latest?.snapshot ?? null,
+    alerts: [...alerts.values()],
     connected: latest !== null && now - latest.at < STALE_AFTER,
     disconnected: now - (latest?.at ?? started) >= STALE_AFTER,
     // Seconds since that snapshot, to move ages on between messages. Never the browser's clock time.

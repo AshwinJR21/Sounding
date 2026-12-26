@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { logOut, me, type User } from "./api";
-import { Login, SensorCard } from "./components";
+import { AlertList, Login, SensorCard } from "./components";
 import { useLive } from "./useLive";
 
 export function App() {
@@ -17,7 +17,7 @@ export function App() {
 }
 
 function Dashboard({ user, onLoggedOut }: { user: User; onLoggedOut: () => void }) {
-  const { snapshot, connected, disconnected, sinceSnapshot } = useLive(onLoggedOut);
+  const { snapshot, alerts, connected, disconnected, sinceSnapshot } = useLive(onLoggedOut);
   const [problem, setProblem] = useState("");
 
   async function leave() {
@@ -55,6 +55,7 @@ function Dashboard({ user, onLoggedOut }: { user: User; onLoggedOut: () => void 
             />
           ))}
         </section>
+        <AlertList alerts={alerts} isOperator={user.role === "operator"} />
       </main>
     </>
   );

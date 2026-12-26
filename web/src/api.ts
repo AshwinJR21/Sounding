@@ -22,6 +22,18 @@ export type Snapshot = {
   active_faults: Fault[] | null;
 };
 
+export type Alert = {
+  id: number;
+  sensor_id: string;
+  type: "silent" | "frozen" | "burst";
+  reason: string;
+  is_link: boolean;
+  opened_at: string;
+  resolved_at: string | null;
+  acknowledged_by: string | null;
+  acknowledged_at: string | null;
+};
+
 export type Point = { recorded_at: string; value: Record<string, number>; is_late: boolean };
 
 export class ApiError extends Error {}
@@ -43,3 +55,5 @@ export const logIn = (username: string, password: string) =>
 export const logOut = () => request("/auth/logout", "POST");
 export const getHistory = (sensorId: string) =>
   request<{ points: Point[] }>(`/sensors/${sensorId}/history?seconds=60`);
+export const getAlerts = () => request<{ alerts: Alert[] }>("/alerts");
+export const acknowledge = (alertId: number) => request<Alert>(`/alerts/${alertId}/acknowledge`, "POST");

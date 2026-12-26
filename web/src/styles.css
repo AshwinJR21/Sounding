@@ -138,3 +138,21 @@ button {
 .history circle {
   fill: #ea580c;
 }
+
+.alerts h4 {
+  margin: 0.5rem 0 0.25rem;
+}
+
+.alerts table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+  font-size: 0.9rem;
+}
+
+.alerts th,
+.alerts td {
+  padding: 0.3rem 0.5rem;
+  border: 1px solid #ddd;
+  text-align: left;
+}

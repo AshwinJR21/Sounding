@@ -1,5 +1,5 @@
 import { type SyntheticEvent, useEffect, useState } from "react";
-import { ApiError, getHistory, logIn, type Point, type Sensor, type User } from "./api";
+import { acknowledge, ApiError, getHistory, logIn, type Alert, type Point, type Sensor, type User } from "./api";
 
 export function Login({ onLogin }: { onLogin: (user: User) => void }) {
   const [error, setError] = useState("");
@@ -144,5 +144,78 @@ function HistoryLine({ sensorId, field, label, serverTime }: LineProps) {
       </svg>
       <figcaption>{label}, last 60 s (orange: arrived late)</figcaption>
     </figure>
+  );
+}
+
+export function AlertList({ alerts, isOperator }: { alerts: Alert[]; isOperator: boolean }) {
+  const [error, setError] = useState("");
+  const newest = [...alerts].sort((a, b) => b.id - a.id);
+
+  async function confirm(alertId: number) {
+    setError("");
+    try {
+      await acknowledge(alertId); // the change comes back to us on /live
+    } catch (problem) {
+      setError(problem instanceof ApiError ? problem.message : "Cannot reach the server.");
+    }
+  }
+
+  return (
+    <section className="alerts">
+      <h2>Alerts</h2>
+      {error && <p className="error">{error}</p>}
+      {[
+        { title: "Open", list: newest.filter((a) => !a.resolved_at) },
+        { title: "Past", list: newest.filter((a) => a.resolved_at) },
+      ].map(({ title, list }) => (
+        <div key={title}>
+          <h3>{title}</h3>
+          {list.length === 0 && <p>None</p>}
+          <AlertTable title="Link" alerts={list.filter((a) => a.is_link)} onConfirm={isOperator ? confirm : null} />
+          <AlertTable title="Sensors" alerts={list.filter((a) => !a.is_link)} onConfirm={isOperator ? confirm : null} />
+        </div>
+      ))}
+    </section>
+  );
+}
+
+type TableProps = { title: string; alerts: Alert[]; onConfirm: ((alertId: number) => void) | null };
+
+const clock = (iso: string) => new Date(iso).toLocaleTimeString();
+
+function AlertTable({ title, alerts, onConfirm }: TableProps) {
+  if (alerts.length === 0) return null;
+  return (
+    <>
+      <h4>{title}</h4>
+      <table>
+        <thead>
+          <tr>
+            <th>Type</th>
+            <th>Sensor</th>
+            <th>Opened</th>
+            <th>Resolved</th>
+            <th>Acknowledged</th>
+          </tr>
+        </thead>
+        <tbody>
+          {alerts.map((alert) => (
+            <tr key={alert.id} title={alert.reason}>
+              <td>{alert.type}</td>
+              <td>{alert.sensor_id}</td>
+              <td>{clock(alert.opened_at)}</td>
+              <td>{alert.resolved_at ? clock(alert.resolved_at) : "still open"}</td>
+              <td>
+                {alert.acknowledged_at
+                  ? `${alert.acknowledged_by} at ${clock(alert.acknowledged_at)}`
+                  : onConfirm
+                    ? <button onClick={() => onConfirm(alert.id)}>Acknowledge</button>
+                    : "not yet"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }
