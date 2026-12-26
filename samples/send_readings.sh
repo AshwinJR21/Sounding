@@ -1,6 +1,6 @@
 #!/bin/sh
 # Sends one good reading (twice) and then one bad reading of each kind, showing /health after each.
-# Run it with:  docker compose exec broker sh /samples/send_readings.sh
+# Run it with:  docker compose exec broker sh //samples/send_readings.sh
 set -eu
 
 NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)

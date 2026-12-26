@@ -22,7 +22,7 @@ The first build needs the internet. After that it runs without. After a code cha
 `docker compose up --build`.
 
 Tests: `docker compose exec api pytest`. Sample requests: `sh samples/api_requests.sh` (Git Bash on Windows)
-and `docker compose exec broker sh /samples/send_readings.sh`.
+and `docker compose exec broker sh //samples/send_readings.sh`.
 
 ## Example
 
