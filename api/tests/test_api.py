@@ -1,10 +1,14 @@
 """Tests against the running system. Run them with: docker compose exec api pytest"""
 
+import asyncio
 import os
+import time
 from datetime import datetime, timedelta, timezone
 
+import asyncpg
 import httpx
 import jwt
+import pytest
 
 from app.auth import Auth, User
 
@@ -179,3 +183,109 @@ def test_bad_acknowledge_requests():
     assert_error(post("/alerts/abc/acknowledge", token), 422, "invalid_input")
     assert_error(post("/alerts/1/acknowledge"), 401, "not_logged_in")
     assert_error(get("/alerts/1/acknowledge", token), 405, "method_not_allowed")
+
+
+# Faults, and the alerts they raise
+
+EVERY_FAULT = [(kind, sensor) for kind in ("silent", "frozen") for sensor in ("gps", "battery", "imu")]
+EVERY_FAULT.append(("link_drop", None))
+
+
+def fault(token, action, kind, sensor=None):
+    body = {"fault": kind, "action": action}
+    if sensor:
+        body["sensor"] = sensor
+    return post("/simulator/faults", token, json=body)
+
+
+@pytest.fixture
+def operator():
+    """An operator token. Whatever faults a test starts are stopped afterwards."""
+    token = log_in("operator")
+    yield token
+    for kind, sensor in EVERY_FAULT:
+        fault(token, "stop", kind, sensor)
+
+
+def wait_for(check, seconds=20):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if found := check():
+            return found
+        time.sleep(0.2)
+    pytest.fail("timed out")
+
+
+def battery_silent_alert(token, newer_than, resolved):
+    alerts = get("/alerts", token).json()["alerts"]
+    return next((a for a in alerts if a["id"] > newer_than and a["sensor_id"] == "battery"
+                 and a["type"] == "silent" and bool(a["resolved_at"]) == resolved), None)
+
+
+def newest_alert_id(token):
+    return max((a["id"] for a in get("/alerts", token).json()["alerts"]), default=0)
+
+
+def acknowledgement_rows(alert_id):
+    async def query():
+        connection = await asyncpg.connect()  # uses the PG* variables of the api container
+        try:
+            return await connection.fetch("SELECT username FROM acknowledgements WHERE alert_id = $1", alert_id)
+        finally:
+            await connection.close()
+    return asyncio.run(query())
+
+
+def test_a_viewer_cannot_control_faults():
+    token = log_in("viewer")
+    assert_error(fault(token, "start", "silent", "gps"), 403, "forbidden")
+    body = {"fault": "silent", "sensor": "gps", "action": "start", "role": "operator"}
+    assert_error(post("/simulator/faults", token, json=body), 403, "forbidden")
+
+
+def test_faults_start_and_stop_and_repeating_is_fine(operator):
+    for _ in range(2):
+        response = fault(operator, "start", "silent", "gps")
+        assert response.status_code == 200
+        assert response.json() == {"active_faults": [{"sensor": "gps", "fault": "silent"}]}
+    for _ in range(2):
+        assert fault(operator, "stop", "silent", "gps").json() == {"active_faults": []}
+    assert fault(operator, "start", "link_drop").json() == {"active_faults": [{"sensor": None, "fault": "link_drop"}]}
+
+
+def test_bad_fault_requests(operator):
+    bodies = [{}, {"fault": "silent", "action": "start"}, {"fault": "link_drop", "action": "stop", "sensor": "gps"},
+              {"fault": "explode", "sensor": "gps", "action": "start"},
+              {"fault": "silent", "sensor": "sonar", "action": "start"},
+              {"fault": "silent", "sensor": "gps", "action": "pause"},
+              {"fault": "silent", "sensor": "gps", "action": "start", "extra": 1}]
+    for body in bodies:
+        assert_error(post("/simulator/faults", operator, json=body), 422, "invalid_input")
+    broken = httpx.post(URL + "/simulator/faults", content=b"{oops",
+                        headers={**bearer(operator), "Content-Type": "application/json"})
+    assert_error(broken, 422, "invalid_input")
+    assert_error(get("/simulator/faults", operator), 405, "method_not_allowed")
+
+
+def test_acknowledge_once_and_log_who_did(operator):
+    before = newest_alert_id(operator)
+    fault(operator, "start", "silent", "battery")
+    alert = wait_for(lambda: battery_silent_alert(operator, before, resolved=False))
+    path = f"/alerts/{alert['id']}/acknowledge"
+    first = post(path, operator)
+    assert first.status_code == 200
+    assert first.json()["acknowledged_by"] == "operator" and first.json()["resolved_at"] is None
+    second = post(path, operator)
+    assert_error(second, 409, "already_acknowledged")
+    assert "operator" in second.json()["error"]["message"]
+    assert [row["username"] for row in acknowledgement_rows(alert["id"])] == ["operator"]
+
+
+def test_a_resolved_alert_can_still_be_acknowledged(operator):
+    before = newest_alert_id(operator)
+    fault(operator, "start", "silent", "battery")
+    wait_for(lambda: battery_silent_alert(operator, before, resolved=False))
+    fault(operator, "stop", "silent", "battery")
+    alert = wait_for(lambda: battery_silent_alert(operator, before, resolved=True))
+    response = post(f"/alerts/{alert['id']}/acknowledge", operator)
+    assert response.status_code == 200 and response.json()["resolved_at"]

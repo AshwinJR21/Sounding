@@ -25,6 +25,7 @@ WRITE_EVERY = env("WRITE_EVERY", 0.2)  # seconds between database writes
 BATCH_SIZE = env("BATCH_SIZE", 1000)  # most readings in one write
 WAITING_LIMIT = env("WAITING_LIMIT", 13200)  # most readings kept while the database is down
 SIMULATOR_TIMEOUT = env("SIMULATOR_TIMEOUT", 3.0)  # seconds without a status before it is "down"
+CONFIRM_TIMEOUT = env("CONFIRM_TIMEOUT", 2.0)  # seconds to wait for the simulator to confirm a command
 
 
 @dataclass(frozen=True)

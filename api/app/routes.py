@@ -2,9 +2,10 @@
 
 import time
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from app import config
 from app.auth import User, api_error, current_user, operator_to
@@ -22,6 +23,20 @@ class Body(BaseModel):
 class Login(Body):
     username: str
     password: str
+
+
+class FaultCommand(Body):
+    sensor: Literal["gps", "battery", "imu"] | None = None
+    fault: Literal["silent", "frozen", "link_drop"]
+    action: Literal["start", "stop"]
+
+    @model_validator(mode="after")
+    def sensor_matches_fault(self):
+        if self.fault == "link_drop" and self.sensor is not None:
+            raise ValueError("sensor must not be given for link_drop")
+        if self.fault != "link_drop" and self.sensor is None:
+            raise ValueError(f"sensor is required for {self.fault}")
+        return self
 
 
 @router.post("/auth/login")
@@ -86,6 +101,14 @@ async def acknowledge(alert_id: int, request: Request, user: User = Depends(oper
         raise api_error(409, "already_acknowledged",
                         f"Already acknowledged by {alert.acknowledged_by} at {iso(alert.acknowledged_at)}.")
     return alert.to_json()
+
+
+@router.post("/simulator/faults", dependencies=[Depends(operator_to("control simulator faults"))])
+async def faults(command: FaultCommand, request: Request):
+    active = await request.app.state.ingest.send_command(command.sensor, command.fault, command.action)
+    if active is None:
+        raise api_error(503, "unavailable", "The simulator did not confirm the command.")
+    return {"active_faults": active}
 
 
 @router.get("/sensors", dependencies=[Depends(current_user)])

@@ -1,10 +1,12 @@
-"""MQTT in: checks each reading and passes it on. Also receives the simulator's fault status."""
+"""MQTT in and out: checks each reading and passes it on, and talks to the simulator about faults."""
 
 import asyncio
+import json
 import logging
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
+from uuid import uuid4
 
 import aiomqtt
 from paho.mqtt.subscribeoptions import SubscribeOptions
@@ -17,6 +19,7 @@ log = logging.getLogger("ingest")
 
 SENSOR_TOPIC = "boat/usv1/sensor/+"
 STATUS_TOPIC = "boat/usv1/status/faults"
+COMMAND_TOPIC = "boat/usv1/cmd/faults"
 
 
 class Strict(BaseModel):
@@ -120,15 +123,46 @@ class Ingest:
     def __init__(self, boat, writer):
         self.boat = boat
         self.writer = writer
-        self.connected = False
+        self.client = None  # set while connected to the broker
+        self.confirmations = {}  # command id -> future, completed by the matching status
         self.accepted = 0
         self.rejected = 0
         self.last_rejection = None
         self.status = None  # the simulator's latest FaultStatus
         self.status_at = None  # monotonic
 
+    @property
+    def connected(self):
+        return self.client is not None
+
     def simulator_up(self):
         return self.status_at is not None and time.monotonic() - self.status_at <= config.SIMULATOR_TIMEOUT
+
+    def active_faults(self):
+        """What the simulator last reported, or None if that is too old to trust."""
+        if not self.simulator_up():
+            return None
+        return [fault.model_dump() for fault in self.status.active]
+
+    async def send_command(self, sensor, fault, action):
+        """Sends a fault command and waits for the simulator to confirm it.
+
+        Returns the active faults, or None if there was no confirmation in time.
+        """
+        command_id = str(uuid4())
+        command = {"command_id": command_id, "sensor": sensor, "fault": fault, "action": action}
+        confirmation = asyncio.get_running_loop().create_future()
+        self.confirmations[command_id] = confirmation
+        try:
+            async with asyncio.timeout(config.CONFIRM_TIMEOUT):
+                if not self.connected:
+                    return None
+                await self.client.publish(COMMAND_TOPIC, json.dumps(command), qos=1)
+                return await confirmation
+        except (TimeoutError, aiomqtt.MqttError):
+            return None
+        finally:
+            del self.confirmations[command_id]
 
     async def run(self):
         while True:
@@ -138,14 +172,14 @@ class Ingest:
                     # retainAsPublished (MQTT 5) keeps the retain flag, so we can refuse retained messages.
                     options = SubscribeOptions(qos=1, retainAsPublished=True)
                     await client.subscribe([(SENSOR_TOPIC, options), (STATUS_TOPIC, options)])
-                    self.connected = True
+                    self.client = client
                     log.info("connected to the broker")
                     async for message in client.messages:
                         self.handle(message)
             except aiomqtt.MqttError as error:
                 log.warning("broker lost: %s", error)
             finally:
-                self.connected = False
+                self.client = None
             await asyncio.sleep(1)
 
     def handle(self, message):
@@ -166,6 +200,9 @@ class Ingest:
             log.warning("bad status message ignored: %s", error)
             return
         self.status_at = time.monotonic()
+        confirmation = self.confirmations.get(self.status.last_command_id)
+        if confirmation and not confirmation.done():
+            confirmation.set_result(self.active_faults())
 
     def handle_reading(self, topic, message, received_at, now):
         try:
