@@ -20,6 +20,7 @@ MQTT_SIM_PASSWORD = os.environ.get("MQTT_SIM_PASSWORD", "sim-secret")
 SIM_SEED = os.environ.get("SIM_SEED", "42")
 
 COMMAND_TOPIC = "boat/usv1/cmd/faults"
+STATUS_TOPIC = "boat/usv1/status/faults"
 
 QUEUE_LIMIT = 13_200  # 10 minutes at 22 readings per second
 SEND_PAUSE = 0.005  # at most 200 sends per second
@@ -63,14 +64,26 @@ async def send(client, queue, faults):
         await asyncio.sleep(SEND_PAUSE)
 
 
+async def publish_status(client, faults):
+    await client.publish(STATUS_TOPIC, json.dumps(faults.status()), qos=1)
+
+
+async def report_status(client, faults):
+    while True:
+        await publish_status(client, faults)
+        await asyncio.sleep(1)
+
+
 async def listen(client, faults):
-    """Applies fault commands from the API."""
+    """Applies fault commands from the API, and confirms each one with a status message."""
     async for message in client.messages:
         try:
             faults.apply(json.loads(message.payload))
             log.info("command applied: %s", message.payload.decode())
         except (ValueError, KeyError, TypeError) as error:
             log.warning("bad command ignored: %s", error)
+            continue
+        await publish_status(client, faults)
 
 
 async def stay_connected(queue, faults):
@@ -83,6 +96,7 @@ async def stay_connected(queue, faults):
                 async with asyncio.TaskGroup() as tasks:
                     tasks.create_task(send(client, queue, faults))
                     tasks.create_task(listen(client, faults))
+                    tasks.create_task(report_status(client, faults))
         except* aiomqtt.MqttError as errors:
             log.warning("broker lost: %s", errors.exceptions)
         await asyncio.sleep(1)
