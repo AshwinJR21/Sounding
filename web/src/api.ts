@@ -22,6 +22,8 @@ export type Snapshot = {
   active_faults: Fault[] | null;
 };
 
+export type Point = { recorded_at: string; value: Record<string, number>; is_late: boolean };
+
 export class ApiError extends Error {}
 
 async function request<T>(path: string, method = "GET", body?: object): Promise<T> {
@@ -39,3 +41,5 @@ export const me = () => request<User>("/auth/me");
 export const logIn = (username: string, password: string) =>
   request<User>("/auth/login", "POST", { username, password });
 export const logOut = () => request("/auth/logout", "POST");
+export const getHistory = (sensorId: string) =>
+  request<{ points: Point[] }>(`/sensors/${sensorId}/history?seconds=60`);

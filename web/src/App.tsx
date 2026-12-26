@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { logOut, me, type User } from "./api";
-import { Login } from "./components";
+import { Login, SensorCard } from "./components";
 import { useLive } from "./useLive";
 
 export function App() {
@@ -44,12 +44,17 @@ function Dashboard({ user, onLoggedOut }: { user: User; onLoggedOut: () => void 
 
       <main className={disconnected ? "stale" : ""}>
         {!snapshot && <p>Waiting for data…</p>}
-        {snapshot?.sensors.map((sensor) => (
-          <p key={sensor.id}>
-            {sensor.id}: {JSON.stringify(sensor.value)}
-            {sensor.age_seconds !== null && ` (age ${(sensor.age_seconds + sinceSnapshot).toFixed(1)} s)`}
-          </p>
-        ))}
+        <section className="cards">
+          {snapshot?.sensors.map((sensor) => (
+            <SensorCard
+              key={sensor.id}
+              sensor={sensor}
+              sinceSnapshot={sinceSnapshot}
+              disconnected={disconnected}
+              serverTime={snapshot.server_time}
+            />
+          ))}
+        </section>
       </main>
     </>
   );

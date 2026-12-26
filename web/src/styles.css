@@ -58,3 +58,83 @@ button {
   filter: grayscale(1);
   opacity: 0.45;
 }
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.card {
+  background: white;
+  border: 1px solid #ddd;
+  border-top: 0.4rem solid var(--state);
+  border-radius: 4px;
+  padding: 0 1rem 1rem;
+  --state: #6b7280;
+}
+
+.card.LIVE { --state: #15803d; }
+.card.DELAYED { --state: #b45309; }
+.card.FROZEN { --state: #6d28d9; }
+.card.SILENT { --state: #b91c1c; }
+
+.card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.card h2 {
+  font-size: 1.1rem;
+}
+
+.state {
+  padding: 0.15rem 0.6rem;
+  border-radius: 4px;
+  font-weight: bold;
+  color: white;
+  background: var(--state);
+}
+
+.value {
+  min-height: 7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.value dt {
+  font-size: 0.8rem;
+  color: #555;
+}
+
+.value dd {
+  margin: 0 0 0.5rem;
+  font-size: 1.2rem;
+}
+
+/* Only a LIVE value is shown at full strength. */
+.card:not(.LIVE) .value dd {
+  color: #9ca3af;
+}
+
+.history {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #555;
+}
+
+.history svg {
+  width: 100%;
+  height: 4rem;
+}
+
+.history path {
+  fill: none;
+  stroke: #1d4ed8;
+  stroke-width: 1;
+}
+
+.history circle {
+  fill: #ea580c;
+}
