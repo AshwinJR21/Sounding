@@ -1,5 +1,16 @@
 import { type SyntheticEvent, useEffect, useState } from "react";
-import { acknowledge, ApiError, getHistory, logIn, type Alert, type Point, type Sensor, type User } from "./api";
+import {
+  acknowledge,
+  ApiError,
+  getHistory,
+  logIn,
+  setFault,
+  type Alert,
+  type Fault,
+  type Point,
+  type Sensor,
+  type User,
+} from "./api";
 
 export function Login({ onLogin }: { onLogin: (user: User) => void }) {
   const [error, setError] = useState("");
@@ -217,5 +228,55 @@ function AlertTable({ title, alerts, onConfirm }: TableProps) {
         </tbody>
       </table>
     </>
+  );
+}
+
+// wait: how long to expect before the alert appears
+const FAULTS = [
+  { sensor: "gps", fault: "silent", name: "GPS silent", wait: "about 3 s" },
+  { sensor: "gps", fault: "frozen", name: "GPS frozen", wait: "about 9 s" },
+  { sensor: "battery", fault: "silent", name: "Battery silent", wait: "about 3 s" },
+  { sensor: "battery", fault: "frozen", name: "Battery frozen", wait: "up to 29 s" },
+  { sensor: "imu", fault: "silent", name: "IMU silent", wait: "about 0.5 s" },
+  { sensor: "imu", fault: "frozen", name: "IMU frozen", wait: "about 1 s" },
+  { sensor: null, fault: "link_drop", name: "Link drop", wait: "alert after you stop it" },
+];
+
+/** Operators only. `active` is null when we do not know what the simulator is doing. */
+export function FaultPanel({ active }: { active: Fault[] | null }) {
+  const [error, setError] = useState("");
+
+  async function send(sensor: string | null, fault: string, action: "start" | "stop") {
+    setError("");
+    try {
+      await setFault(sensor, fault, action);
+    } catch (problem) {
+      setError(problem instanceof ApiError ? problem.message : "Cannot reach the server.");
+    }
+  }
+
+  return (
+    <section className="faults">
+      <h2>Simulator faults</h2>
+      {error && <p className="error">{error}</p>}
+      <table>
+        <tbody>
+          {FAULTS.map(({ sensor, fault, name, wait }) => {
+            const on = active?.some((f) => f.sensor === sensor && f.fault === fault);
+            return (
+              <tr key={name} className={on ? "on" : ""}>
+                <td>{name}</td>
+                <td>{active === null ? "unknown" : on ? "ACTIVE" : "off"}</td>
+                <td>
+                  <button onClick={() => send(sensor, fault, "start")}>Start</button>{" "}
+                  <button onClick={() => send(sensor, fault, "stop")}>Stop</button>
+                </td>
+                <td>Expected wait: {wait}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
   );
 }

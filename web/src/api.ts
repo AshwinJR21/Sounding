@@ -57,3 +57,5 @@ export const getHistory = (sensorId: string) =>
   request<{ points: Point[] }>(`/sensors/${sensorId}/history?seconds=60`);
 export const getAlerts = () => request<{ alerts: Alert[] }>("/alerts");
 export const acknowledge = (alertId: number) => request<Alert>(`/alerts/${alertId}/acknowledge`, "POST");
+export const setFault = (sensor: string | null, fault: string, action: "start" | "stop") =>
+  request("/simulator/faults", "POST", sensor ? { sensor, fault, action } : { fault, action });

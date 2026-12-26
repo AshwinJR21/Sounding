@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { logOut, me, type User } from "./api";
-import { AlertList, Login, SensorCard } from "./components";
+import { AlertList, FaultPanel, Login, SensorCard } from "./components";
 import { useLive } from "./useLive";
 
 export function App() {
@@ -42,6 +42,9 @@ function Dashboard({ user, onLoggedOut }: { user: User; onLoggedOut: () => void 
       {problem && <p className="error">{problem}</p>}
       {disconnected && <p className="disconnected">CONSOLE DISCONNECTED - values are not live</p>}
 
+      {!disconnected && snapshot?.link === "possible_link_loss" && <p className="banner">Possible link loss</p>}
+      {!disconnected && snapshot?.link === "catching_up" && <p className="banner">Catching up on old readings</p>}
+
       <main className={disconnected ? "stale" : ""}>
         {!snapshot && <p>Waiting for data…</p>}
         <section className="cards">
@@ -56,6 +59,9 @@ function Dashboard({ user, onLoggedOut }: { user: User; onLoggedOut: () => void 
           ))}
         </section>
         <AlertList alerts={alerts} isOperator={user.role === "operator"} />
+        {user.role === "operator" && (
+          <FaultPanel active={disconnected ? null : (snapshot?.active_faults ?? null)} />
+        )}
       </main>
     </>
   );

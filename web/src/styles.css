@@ -156,3 +156,24 @@ button {
   border: 1px solid #ddd;
   text-align: left;
 }
+
+.banner {
+  padding: 0.6rem;
+  text-align: center;
+  font-weight: bold;
+  background: #fde68a;
+}
+
+.faults table {
+  border-collapse: collapse;
+  background: white;
+}
+
+.faults td {
+  padding: 0.3rem 0.75rem;
+  border: 1px solid #ddd;
+}
+
+.faults tr.on {
+  background: #fee2e2;
+}
