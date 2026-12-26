@@ -27,6 +27,7 @@ services:
       - ./broker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - ./broker/acl:/mosquitto/config/acl:ro
       - ./broker/entrypoint.sh:/entrypoint.sh:ro
+      - ./samples:/samples:ro
     healthcheck:
       test: ["CMD", "nc", "-z", "127.0.0.1", "1883"]
       interval: 5s

@@ -12,3 +12,5 @@ MQTT_HOST = env("MQTT_HOST", "broker")
 MQTT_API_PASSWORD = env("MQTT_API_PASSWORD", "api-secret")
 # The database is configured by the standard PGHOST, PGUSER, PGPASSWORD and PGDATABASE,
 # which asyncpg reads by itself.
+
+MAX_FUTURE = env("MAX_FUTURE", 1.0)  # seconds a recorded_at may be ahead of our clock
