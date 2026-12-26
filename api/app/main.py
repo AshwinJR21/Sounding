@@ -1,4 +1,4 @@
-"""Startup and background tasks."""
+"""Startup, background tasks and the error format."""
 
 import asyncio
 import logging
@@ -8,9 +8,13 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
 
 from app import config
 from app.alerts import Alerts
+from app.auth import Auth
 from app.db import Database, Writer
 from app.ingest import Ingest
 from app.routes import router
@@ -55,6 +59,9 @@ async def restore(db, boat, alerts):
 async def lifespan(app):
     db = await Database.connect()
     await db.apply_schema()
+    auth = Auth(config.JWT_SECRET)
+    await auth.add_user(db, "operator", config.OPERATOR_PASSWORD, "operator")
+    await auth.add_user(db, "viewer", config.VIEWER_PASSWORD, "viewer")
     boat = Boat(started=time.monotonic())
     alerts = Alerts(db)
     await restore(db, boat, alerts)
@@ -63,6 +70,7 @@ async def lifespan(app):
     app.state.boat = boat
     app.state.alerts = alerts
     app.state.db = db
+    app.state.auth = auth
     app.state.writer = writer
     app.state.ingest = ingest
     tasks = [
@@ -80,3 +88,36 @@ async def lifespan(app):
 # /docs and /redoc are off because they load scripts from the internet.
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
 app.include_router(router)
+
+
+def error_response(status, code, message, headers=None):
+    return JSONResponse({"error": {"code": code, "message": message}}, status, headers)
+
+
+@app.exception_handler(HTTPException)
+async def http_error(request, error):
+    if isinstance(error.detail, dict):  # one of ours
+        return error_response(error.status_code, error.detail["code"], error.detail["message"])
+    if error.status_code == 404:
+        return error_response(404, "not_found", "Unknown address.")
+    if error.status_code == 405:
+        return error_response(405, "method_not_allowed", "That method is not allowed here.", error.headers)
+    return error_response(422, "invalid_input", "The request could not be read.")
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_input(request, error):
+    first = error.errors()[0]
+    if first["type"] == "json_invalid":
+        message = "body: not valid JSON"
+    else:
+        # ("body", "username") becomes "username"; ("body",) stays "body".
+        field = ".".join(str(part) for part in first["loc"][1:]) or first["loc"][0]
+        message = f"{field}: {first['msg']}"
+    return error_response(422, "invalid_input", message)
+
+
+@app.exception_handler(Exception)
+async def unexpected_error(request, error):
+    # Uvicorn logs the traceback; the caller is told nothing about the inside.
+    return error_response(500, "internal_error", "Something went wrong. The details are in the API log.")

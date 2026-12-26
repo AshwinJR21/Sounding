@@ -1,6 +1,7 @@
 """Every limit and setting. Each can be changed by an environment variable of the same name."""
 
 import os
+import secrets
 from dataclasses import dataclass
 
 
@@ -11,6 +12,11 @@ def env(name, default):
 
 MQTT_HOST = env("MQTT_HOST", "broker")
 MQTT_API_PASSWORD = env("MQTT_API_PASSWORD", "api-secret")
+OPERATOR_PASSWORD = env("OPERATOR_PASSWORD", "Operator@Boat27")
+VIEWER_PASSWORD = env("VIEWER_PASSWORD", "Viewer@Boat27")
+# Without a fixed secret, a restart of the API logs everyone out.
+JWT_SECRET = env("JWT_SECRET", "") or secrets.token_hex(32)
+TOKEN_HOURS = env("TOKEN_HOURS", 8)
 # The database is configured by the standard PGHOST, PGUSER, PGPASSWORD and PGDATABASE,
 # which asyncpg reads by itself.
 

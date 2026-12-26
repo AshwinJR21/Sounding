@@ -51,6 +51,12 @@ class Database:
         except Exception:  # any failure at all means "down"
             return False
 
+    async def save_user(self, username, password_hash, role):
+        await self.pool.execute(
+            "INSERT INTO users (username, password_hash, role) VALUES ($1, $2, $3) "
+            "ON CONFLICT (username) DO UPDATE SET password_hash = $2, role = $3",
+            username, password_hash, role)
+
     async def latest_reading(self, sensor_id):
         row = await self.pool.fetchrow(
             "SELECT sensor_id, seq, recorded_at, received_at, value, is_late FROM readings "

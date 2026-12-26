@@ -44,6 +44,9 @@ services:
       PGDATABASE: sounding
       PGPASSWORD: ${POSTGRES_PASSWORD:-sounding}
       MQTT_API_PASSWORD: ${MQTT_API_PASSWORD:-api-secret}
+      OPERATOR_PASSWORD: ${OPERATOR_PASSWORD:-Operator@Boat27}
+      VIEWER_PASSWORD: ${VIEWER_PASSWORD:-Viewer@Boat27}
+      JWT_SECRET: ${JWT_SECRET:-}
     ports:
       - "8000:8000"
     depends_on:

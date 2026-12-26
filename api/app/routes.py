@@ -3,11 +3,47 @@
 import time
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, ConfigDict
 
+from app import config
+from app.auth import User, api_error, current_user
 from app.rules import iso
 
 router = APIRouter()
+
+
+class Body(BaseModel):
+    """A request body: no unknown fields and no type guessing."""
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+
+class Login(Body):
+    username: str
+    password: str
+
+
+@router.post("/auth/login")
+async def login(body: Login, request: Request, response: Response):
+    auth = request.app.state.auth
+    user = await auth.log_in(body.username, body.password)
+    if user is None:
+        raise api_error(401, "bad_login", "Wrong username or password.")
+    token = auth.make_token(user)
+    response.set_cookie("session", token, max_age=config.TOKEN_HOURS * 3600, path="/",
+                        httponly=True, samesite="strict")
+    return {"token": token, "username": user.name, "role": user.role}
+
+
+@router.post("/auth/logout")
+async def logout(response: Response):
+    response.delete_cookie("session", path="/", httponly=True, samesite="strict")
+    return {"ok": True}
+
+
+@router.get("/auth/me")
+async def me(user: User = Depends(current_user)):
+    return {"username": user.name, "role": user.role}
 
 
 @router.get("/health")
@@ -30,12 +66,12 @@ async def health(request: Request):
     }
 
 
-@router.get("/alerts")
+@router.get("/alerts", dependencies=[Depends(current_user)])
 async def alerts(request: Request):
     return {"alerts": [alert.to_json() for alert in request.app.state.alerts.newest_first()]}
 
 
-@router.get("/sensors")
+@router.get("/sensors", dependencies=[Depends(current_user)])
 async def sensors(request: Request):
     now_utc = datetime.now(timezone.utc)
     return {"server_time": iso(now_utc), "sensors": request.app.state.boat.snapshot(time.monotonic(), now_utc)}
