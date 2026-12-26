@@ -1,0 +1,16 @@
+Restart check: api, db and broker restarted one at a time while /sensors was sampled about 20 times a second.
+'old data shown as LIVE' counts samples with a LIVE sensor older than its limit, or from before an API restart.
+
+== restart api: 397 samples, old data shown as LIVE: 0 []
+     0.0 s  LIVE LIVE LIVE
+     0.3 s  no answer
+     3.1 s  LIVE LIVE LIVE
+   health afterwards: ok, waiting 2, dropped 0
+== restart db: 432 samples, old data shown as LIVE: 0 []
+     0.0 s  LIVE LIVE LIVE
+   health afterwards: ok, waiting 1, dropped 0
+== restart broker: 433 samples, old data shown as LIVE: 0 []
+     0.0 s  LIVE LIVE LIVE
+     0.8 s  LIVE LIVE SILENT
+     1.4 s  LIVE LIVE LIVE
+   health afterwards: ok, waiting 2, dropped 0
