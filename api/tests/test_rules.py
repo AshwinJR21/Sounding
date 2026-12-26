@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
+from app.alerts import Alerts
 from app.rules import Boat, Reading
 
 START = datetime(2026, 12, 25, 10, 0, 0, tzinfo=timezone.utc)
@@ -179,3 +180,49 @@ def test_silent_and_frozen_together():
         send(boat, "gps", t)
     assert state(boat, "gps", 20) == "SILENT"
     assert {("gps", "silent"), ("gps", "frozen")} <= boat.active_faults(20)
+
+
+# Alerts
+
+def open_keys(alerts):
+    return sorted((a.sensor_id, a.type) for a in alerts.open_alerts())
+
+
+def test_alerts_open_and_resolve_with_the_faults():
+    alerts = Alerts()
+    alerts.update({("gps", "silent")}, wall(1))
+    alerts.update({("gps", "silent")}, wall(2))
+    assert open_keys(alerts) == [("gps", "silent")]
+    assert len(alerts.items) == 1  # still the same alert, not a second one
+    alerts.update(set(), wall(3))
+    assert open_keys(alerts) == []
+    assert alerts.items[1].resolved_at == wall(3)
+    alerts.update({("gps", "silent")}, wall(4))
+    assert [a.id for a in alerts.newest_first()] == [2, 1]
+
+
+def test_silent_on_every_sensor_is_grouped_under_link_and_stays_grouped():
+    alerts = Alerts()
+    alerts.update({("gps", "silent"), ("imu", "silent")}, wall(1))
+    assert not any(a.is_link for a in alerts.open_alerts())
+    everything = {("gps", "silent"), ("imu", "silent"), ("battery", "silent")}
+    alerts.update(everything, wall(2))
+    assert all(a.is_link for a in alerts.open_alerts())
+    alerts.update({("gps", "silent")}, wall(3))
+    assert all(a.is_link for a in alerts.items.values())
+
+
+def test_burst_alerts_are_always_link_alerts():
+    alerts = Alerts()
+    alerts.update({("link", "burst")}, wall(1))
+    assert alerts.items[1].is_link
+
+
+def test_only_the_newest_alerts_and_the_open_ones_are_kept():
+    alerts = Alerts()
+    alerts.update({("battery", "frozen")}, wall(0))  # stays open throughout
+    for i in range(250):
+        alerts.update({("battery", "frozen"), ("gps", "silent")}, wall(i))
+        alerts.update({("battery", "frozen")}, wall(i))
+    assert len(alerts.items) == 201
+    assert 1 in alerts.items

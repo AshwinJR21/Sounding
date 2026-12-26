@@ -5,9 +5,12 @@ import logging
 import os
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 
 from fastapi import FastAPI
 
+from app import config
+from app.alerts import Alerts
 from app.db import Database, Writer
 from app.ingest import Ingest
 from app.routes import router
@@ -30,18 +33,31 @@ def start(name, coroutine):
     return task
 
 
+async def check_rules(boat, alerts):
+    while True:
+        alerts.update(boat.active_faults(time.monotonic()), datetime.now(timezone.utc))
+        await asyncio.sleep(config.RULE_CHECK_EVERY)
+
+
 @asynccontextmanager
 async def lifespan(app):
     db = await Database.connect()
     await db.apply_schema()
+    alerts = Alerts(db, await db.next_alert_id())
     boat = Boat(started=time.monotonic())
     writer = Writer(db)
     ingest = Ingest(boat, writer)
     app.state.boat = boat
+    app.state.alerts = alerts
     app.state.db = db
     app.state.writer = writer
     app.state.ingest = ingest
-    tasks = [start("MQTT", ingest.run()), start("database writer", writer.run())]
+    tasks = [
+        start("MQTT", ingest.run()),
+        start("rule check", check_rules(boat, alerts)),
+        start("database writer", writer.run()),
+        start("alert saver", alerts.save_forever()),
+    ]
     yield
     for task in tasks:
         task.cancel()

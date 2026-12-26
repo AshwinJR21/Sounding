@@ -30,6 +30,11 @@ async def health(request: Request):
     }
 
 
+@router.get("/alerts")
+async def alerts(request: Request):
+    return {"alerts": [alert.to_json() for alert in request.app.state.alerts.newest_first()]}
+
+
 @router.get("/sensors")
 async def sensors(request: Request):
     now_utc = datetime.now(timezone.utc)

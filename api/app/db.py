@@ -50,6 +50,22 @@ class Database:
         except Exception:  # any failure at all means "down"
             return False
 
+    async def next_alert_id(self):
+        return await self.pool.fetchval("SELECT COALESCE(MAX(id), 0) + 1 FROM alerts")
+
+    async def save_alert(self, alert):
+        # Only is_link and resolved_at ever change, and each only one way,
+        # so a slow older write cannot undo a newer one.
+        await self.pool.execute(
+            """
+            INSERT INTO alerts (id, sensor_id, type, reason, is_link, opened_at, resolved_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            ON CONFLICT (id) DO UPDATE SET
+                is_link = alerts.is_link OR EXCLUDED.is_link,
+                resolved_at = COALESCE(alerts.resolved_at, EXCLUDED.resolved_at)
+            """,
+            alert.id, alert.sensor_id, alert.type, alert.reason, alert.is_link, alert.opened_at, alert.resolved_at)
+
     async def insert_readings(self, rows):
         """Each row is (sensor_id, seq, recorded_at, received_at, value, is_late). All or nothing."""
         await self.pool.executemany(
