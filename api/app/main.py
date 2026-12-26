@@ -17,6 +17,7 @@ from app.alerts import Alerts
 from app.auth import Auth
 from app.db import Database, Writer
 from app.ingest import Ingest
+from app.live import router as live_router
 from app.routes import router
 from app.rules import Boat
 
@@ -88,6 +89,7 @@ async def lifespan(app):
 # /docs and /redoc are off because they load scripts from the internet.
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
 app.include_router(router)
+app.include_router(live_router)
 
 
 def error_response(status, code, message, headers=None):

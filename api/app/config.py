@@ -26,6 +26,8 @@ BATCH_SIZE = env("BATCH_SIZE", 1000)  # most readings in one write
 WAITING_LIMIT = env("WAITING_LIMIT", 13200)  # most readings kept while the database is down
 SIMULATOR_TIMEOUT = env("SIMULATOR_TIMEOUT", 3.0)  # seconds without a status before it is "down"
 CONFIRM_TIMEOUT = env("CONFIRM_TIMEOUT", 2.0)  # seconds to wait for the simulator to confirm a command
+LIVE_EVERY = env("LIVE_EVERY", 0.2)  # seconds between snapshots on /live
+SEND_TIMEOUT = env("SEND_TIMEOUT", 2.0)  # a /live client this slow is disconnected
 
 
 @dataclass(frozen=True)

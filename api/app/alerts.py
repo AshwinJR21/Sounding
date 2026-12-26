@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections import deque
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -53,12 +54,23 @@ class Alerts:
         self.items = {}  # id -> Alert
         self.unsaved = {}  # id -> Alert, waiting to be written to the database
         self.acknowledging = asyncio.Lock()  # one acknowledgement at a time
+        self.listeners = []  # one queue of changes for each /live connection
 
     async def load(self):
         """Reads back the alerts from before a restart."""
         self.next_id = await self.db.next_alert_id()
         for row in await self.db.load_alerts(config.KEPT_ALERTS):
             self.items[row["id"]] = Alert(**row)
+
+    def subscribe(self):
+        """A queue that receives every alert change from now on."""
+        changes = deque()
+        self.listeners.append(changes)
+        return changes
+
+    def unsubscribe(self, changes):
+        # By identity: two queues with the same contents compare as equal.
+        self.listeners = [other for other in self.listeners if other is not changes]
 
     def open_alerts(self):
         return [alert for alert in self.items.values() if alert.resolved_at is None]
@@ -118,6 +130,8 @@ class Alerts:
 
     def _changed(self, alert):
         self.unsaved[alert.id] = alert
+        for changes in self.listeners:
+            changes.append(alert.to_json())
 
     async def save_forever(self):
         while True:

@@ -1,6 +1,7 @@
 """Tests against the running system. Run them with: docker compose exec api pytest"""
 
 import asyncio
+import json
 import os
 import time
 from datetime import datetime, timedelta, timezone
@@ -9,6 +10,8 @@ import asyncpg
 import httpx
 import jwt
 import pytest
+from websockets.exceptions import ConnectionClosed
+from websockets.sync.client import connect
 
 from app.auth import Auth, User
 
@@ -289,3 +292,62 @@ def test_a_resolved_alert_can_still_be_acknowledged(operator):
     alert = wait_for(lambda: battery_silent_alert(operator, before, resolved=True))
     response = post(f"/alerts/{alert['id']}/acknowledge", operator)
     assert response.status_code == 200 and response.json()["resolved_at"]
+
+
+# WebSocket /live
+
+LIVE_URL = URL.replace("http", "ws", 1) + "/live"
+
+
+def next_message(socket, kind):
+    """The next message of that type."""
+    while True:
+        message = json.loads(socket.recv(timeout=10))
+        if message["type"] == kind:
+            return message
+
+
+def close_code(token=None, **options):
+    with connect(LIVE_URL, additional_headers=bearer(token), **options) as socket:
+        with pytest.raises(ConnectionClosed) as closed:
+            socket.recv(timeout=5)
+    return closed.value.rcvd.code
+
+
+def test_live_sends_snapshots():
+    with connect(LIVE_URL, additional_headers=bearer(log_in("viewer"))) as socket:
+        first, second = next_message(socket, "snapshot"), next_message(socket, "snapshot")
+    assert set(first) == {"type", "server_time", "sensors", "link", "active_faults"}
+    assert len(first["sensors"]) == 3 and first["link"] in ("ok", "catching_up", "possible_link_loss")
+    assert first["active_faults"] == [] and second["server_time"] > first["server_time"]
+
+
+def test_live_accepts_the_cookie():
+    with connect(LIVE_URL, additional_headers={"Cookie": f"session={log_in('viewer')}"}) as socket:
+        assert next_message(socket, "snapshot")
+
+
+def test_live_without_login_closes_with_4401():
+    assert close_code() == 4401
+    assert close_code(make_token(OWN_SECRET, expires_in=-1)) == 4401
+
+
+def test_live_refuses_a_foreign_origin_and_accepts_its_own():
+    token = log_in("viewer")
+    assert close_code(token, origin="http://evil.example") == 4403
+    host = URL.split("//")[1]
+    with connect(LIVE_URL, additional_headers=bearer(token), origin=f"http://{host}") as socket:
+        assert next_message(socket, "snapshot")
+    # No Origin at all, as command-line tools send, is the test_live_sends_snapshots case.
+
+
+def test_live_reports_alert_changes(operator):
+    with connect(LIVE_URL, additional_headers=bearer(operator)) as socket:
+        next_message(socket, "snapshot")
+        fault(operator, "start", "silent", "gps")
+        opened = next_message(socket, "alert")["alert"]
+        assert (opened["sensor_id"], opened["type"], opened["resolved_at"]) == ("gps", "silent", None)
+        post(f"/alerts/{opened['id']}/acknowledge", operator)
+        assert next_message(socket, "alert")["alert"]["acknowledged_by"] == "operator"
+        fault(operator, "stop", "silent", "gps")
+        assert next_message(socket, "alert")["alert"]["resolved_at"]
