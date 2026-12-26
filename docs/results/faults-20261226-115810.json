@@ -1,0 +1,285 @@
+{
+ "mode": "faults",
+ "started": "2026-12-26T11:58:10.120627+00:00",
+ "finished": "2026-12-26T12:07:47.689299+00:00",
+ "computer": {
+  "cpu": "AMD Ryzen 5 4600H with Radeon Graphics",
+  "cpus": 12,
+  "memory_gib_available_to_docker": 4.8
+ },
+ "summary": {
+  "silent": {
+   "gps": {
+    "runs": 10,
+    "missed": 0,
+    "median": 2.7,
+    "max": 3.19
+   },
+   "battery": {
+    "runs": 10,
+    "missed": 0,
+    "median": 2.62,
+    "max": 2.95
+   },
+   "imu": {
+    "runs": 10,
+    "missed": 0,
+    "median": 0.69,
+    "max": 0.87
+   }
+  },
+  "frozen": {
+   "gps": {
+    "runs": 10,
+    "missed": 0,
+    "median": 8.62,
+    "max": 9.22
+   },
+   "battery": {
+    "runs": 10,
+    "missed": 0,
+    "median": 28.28,
+    "max": 29.05
+   },
+   "imu": {
+    "runs": 10,
+    "missed": 0,
+    "median": 1.05,
+    "max": 1.24
+   }
+  },
+  "burst from start": {
+   "runs": 10,
+   "missed": 0,
+   "median": 10.19,
+   "max": 10.35
+  },
+  "burst from reconnect": {
+   "runs": 10,
+   "missed": 0,
+   "median": 0.19,
+   "max": 0.34
+  },
+  "flush of a 10 s backlog, seconds": {
+   "runs": 10,
+   "missed": 0,
+   "median": 1.42,
+   "max": 1.47
+  },
+  "alerts per link drop": [
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4,
+   4
+  ],
+  "bytes per stored reading, with indexes": 241.7
+ },
+ "silent": {
+  "gps": [
+   2.537,
+   3.186,
+   2.133,
+   2.46,
+   2.505,
+   2.941,
+   3.038,
+   2.796,
+   3.143,
+   2.597
+  ],
+  "battery": [
+   2.627,
+   2.261,
+   2.81,
+   2.476,
+   2.85,
+   2.899,
+   2.948,
+   2.493,
+   2.609,
+   2.431
+  ],
+  "imu": [
+   0.867,
+   0.715,
+   0.566,
+   0.808,
+   0.627,
+   0.672,
+   0.536,
+   0.559,
+   0.776,
+   0.799
+  ]
+ },
+ "frozen": {
+  "gps": [
+   8.412,
+   9.217,
+   8.426,
+   8.568,
+   9.05,
+   8.605,
+   8.672,
+   8.429,
+   8.635,
+   8.807
+  ],
+  "battery": [
+   28.19,
+   29.051,
+   28.46,
+   27.663,
+   27.365,
+   28.92,
+   28.364,
+   26.199,
+   28.77,
+   26.921
+  ],
+  "imu": [
+   1.021,
+   1.132,
+   1.082,
+   1.144,
+   0.993,
+   0.979,
+   1.132,
+   0.979,
+   1.024,
+   1.238
+  ]
+ },
+ "bursts": [
+  {
+   "seconds_from_start": 10.27,
+   "seconds_from_reconnect": 0.269,
+   "alerts_raised": [
+    "battery silent",
+    "gps silent",
+    "imu silent",
+    "link burst"
+   ],
+   "backlog_readings": 220,
+   "flush_seconds": 1.409
+  },
+  {
+   "seconds_from_start": 10.227,
+   "seconds_from_reconnect": 0.226,
+   "alerts_raised": [
+    "battery silent",
+    "gps silent",
+    "imu silent",
+    "link burst"
+   ],
+   "backlog_readings": 220,
+   "flush_seconds": 1.469
+  },
+  {
+   "seconds_from_start": 10.118,
+   "seconds_from_reconnect": 0.117,
+   "alerts_raised": [
+    "battery silent",
+    "gps silent",
+    "imu silent",
+    "link burst"
+   ],
+   "backlog_readings": 220,
+   "flush_seconds": 1.419
+  },
+  {
+   "seconds_from_start": 10.259,
+   "seconds_from_reconnect": 0.258,
+   "alerts_raised": [
+    "battery silent",
+    "gps silent",
+    "imu silent",
+    "link burst"
+   ],
+   "backlog_readings": 220,
+   "flush_seconds": 1.431
+  },
+  {
+   "seconds_from_start": 10.248,
+   "seconds_from_reconnect": 0.248,
+   "alerts_raised": [
+    "battery silent",
+    "gps silent",
+    "imu silent",
+    "link burst"
+   ],
+   "backlog_readings": 220,
+   "flush_seconds": 1.424
+  },
+  {
+   "seconds_from_start": 10.152,
+   "seconds_from_reconnect": 0.151,
+   "alerts_raised": [
+    "battery silent",
+    "gps silent",
+    "imu silent",
+    "link burst"
+   ],
+   "backlog_readings": 220,
+   "flush_seconds": 1.416
+  },
+  {
+   "seconds_from_start": 10.145,
+   "seconds_from_reconnect": 0.144,
+   "alerts_raised": [
+    "battery silent",
+    "gps silent",
+    "imu silent",
+    "link burst"
+   ],
+   "backlog_readings": 220,
+   "flush_seconds": 1.424
+  },
+  {
+   "seconds_from_start": 10.089,
+   "seconds_from_reconnect": 0.088,
+   "alerts_raised": [
+    "battery silent",
+    "gps silent",
+    "imu silent",
+    "link burst"
+   ],
+   "backlog_readings": 220,
+   "flush_seconds": 1.446
+  },
+  {
+   "seconds_from_start": 10.108,
+   "seconds_from_reconnect": 0.107,
+   "alerts_raised": [
+    "battery silent",
+    "gps silent",
+    "imu silent",
+    "link burst"
+   ],
+   "backlog_readings": 220,
+   "flush_seconds": 1.464
+  },
+  {
+   "seconds_from_start": 10.345,
+   "seconds_from_reconnect": 0.343,
+   "alerts_raised": [
+    "battery silent",
+    "gps silent",
+    "imu silent",
+    "link burst"
+   ],
+   "backlog_readings": 220,
+   "flush_seconds": 1.425
+  }
+ ],
+ "readings_table": {
+  "bytes": 11460608,
+  "rows": 47415
+ }
+}

@@ -1,0 +1,19 @@
+{
+ "mode": "normal",
+ "started": "2026-12-26T12:07:53.510262+00:00",
+ "finished": "2026-12-26T12:17:54.131976+00:00",
+ "computer": {
+  "cpu": "AMD Ryzen 5 4600H with Radeon Graphics",
+  "cpus": 12,
+  "memory_gib_available_to_docker": 4.8
+ },
+ "summary": {
+  "seconds": 600,
+  "new alerts by type": {
+   "silent": 0,
+   "frozen": 0,
+   "burst": 0
+  }
+ },
+ "alerts": []
+}

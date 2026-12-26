@@ -1,0 +1,40 @@
+Output:
+battery, whole reading (what the frozen rule compares): 3000 runs of 10 minutes, longest identical run: median 11, maximum 25
+battery, voltage alone: 3000 runs of 10 minutes, longest identical run: median 12, maximum 33
+imu: one hour (72000 readings), longest identical run: 1
+
+Produced by this script, run in python:3.12.16-slim with simulator/ mounted at /sim:
+
+"""How often does a healthy sensor repeat itself? Uses the simulator's own value functions."""
+
+import random
+import statistics
+import sys
+
+sys.path.insert(0, "/sim")
+from sensors import battery, imu
+
+
+def longest_run(values):
+    best = count = 0
+    previous = None
+    for value in values:
+        count = count + 1 if value == previous else 1
+        best = max(best, count)
+        previous = value
+    return best
+
+
+def battery_run(seed, pick):
+    rng = random.Random(f"{seed}-battery")
+    return longest_run(pick(battery(n, rng)) for n in range(600))
+
+
+for label, pick in (("whole reading (what the frozen rule compares)", lambda v: v),
+                    ("voltage alone", lambda v: v["voltage"])):
+    longest = [battery_run(seed, pick) for seed in range(3000)]
+    print(f"battery, {label}: 3000 runs of 10 minutes, longest identical run: "
+          f"median {statistics.median(longest):g}, maximum {max(longest)}")
+
+rng = random.Random("42-imu")
+print(f"imu: one hour (72000 readings), longest identical run: {longest_run(imu(n, rng) for n in range(72000))}")
