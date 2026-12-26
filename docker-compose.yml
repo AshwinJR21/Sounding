@@ -87,5 +87,23 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Not started by "docker compose up". Run it with: docker compose run --rm measure <mode>
+  measure:
+    image: sounding-api
+    profiles: ["tools"]
+    entrypoint: ["python", "/scripts/measure.py"]
+    environment:
+      PGHOST: db
+      PGUSER: sounding
+      PGDATABASE: sounding
+      PGPASSWORD: ${POSTGRES_PASSWORD:-sounding}
+      OPERATOR_PASSWORD: ${OPERATOR_PASSWORD:-Operator@Boat27}
+    volumes:
+      - ./scripts:/scripts:ro
+      - ./docs/results:/results
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   db-data:
