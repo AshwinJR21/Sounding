@@ -38,6 +38,10 @@ export type Point = { recorded_at: string; value: Record<string, number>; is_lat
 
 export class ApiError extends Error {}
 
+/** What to tell the user when a call fails. */
+export const explain = (problem: unknown) =>
+  problem instanceof ApiError ? problem.message : "Cannot reach the server.";
+
 async function request<T>(path: string, method = "GET", body?: object): Promise<T> {
   const response = await fetch(path, {
     method,
