@@ -11,6 +11,7 @@ from paho.mqtt.subscribeoptions import SubscribeOptions
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from app import config
+from app.rules import Reading, iso
 
 log = logging.getLogger("ingest")
 
@@ -116,9 +117,9 @@ def check(topic, payload, retained, now):
 
 
 class Ingest:
-    def __init__(self, writer):
+    def __init__(self, boat, writer):
+        self.boat = boat
         self.writer = writer
-        self.latest = {}  # sensor id -> (value, recorded_at)
         self.connected = False
         self.accepted = 0
         self.rejected = 0
@@ -148,12 +149,13 @@ class Ingest:
             await asyncio.sleep(1)
 
     def handle(self, message):
-        received_at = datetime.now(timezone.utc)  # stamp before anything else
+        now = time.monotonic()  # stamp both clocks before anything else
+        received_at = datetime.now(timezone.utc)
         topic = message.topic.value
         if topic == STATUS_TOPIC:
             self.handle_status(message)
         else:
-            self.handle_reading(topic, message, received_at)
+            self.handle_reading(topic, message, received_at, now)
 
     def handle_status(self, message):
         if message.retain:
@@ -165,10 +167,10 @@ class Ingest:
             return
         self.status_at = time.monotonic()
 
-    def handle_reading(self, topic, message, received_at):
+    def handle_reading(self, topic, message, received_at, now):
         try:
-            reading = check(topic, message.payload, message.retain, received_at)
-            recorded_at = reading.recorded_at.astimezone(timezone.utc)
+            checked = check(topic, message.payload, message.retain, received_at)
+            recorded_at = checked.recorded_at.astimezone(timezone.utc)
         except Rejected as reason:
             self.reject(topic, str(reason), received_at)
             return
@@ -177,12 +179,11 @@ class Ingest:
             self.reject(topic, "could not be read", received_at)
             return
         self.accepted += 1
-        value = reading.value.model_dump()
-        self.latest[reading.sensor_id] = (value, recorded_at)
-        self.writer.add((reading.sensor_id, reading.seq, recorded_at, received_at, value, False))
+        reading = Reading(checked.sensor_id, checked.seq, recorded_at, received_at, checked.value.model_dump())
+        self.boat.accept(reading, now)  # also decides whether it is late
+        self.writer.add((reading.sensor_id, reading.seq, recorded_at, received_at, reading.value, reading.is_late))
 
     def reject(self, topic, reason, at):
         self.rejected += 1
-        self.last_rejection = {"at": at.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
-                               "topic": topic, "reason": reason}
+        self.last_rejection = {"at": iso(at), "topic": topic, "reason": reason}
         log.warning("rejected message on %s: %s", topic, reason)

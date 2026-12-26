@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import os
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -10,6 +11,7 @@ from fastapi import FastAPI
 from app.db import Database, Writer
 from app.ingest import Ingest
 from app.routes import router
+from app.rules import Boat
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("main")
@@ -32,8 +34,10 @@ def start(name, coroutine):
 async def lifespan(app):
     db = await Database.connect()
     await db.apply_schema()
+    boat = Boat(started=time.monotonic())
     writer = Writer(db)
-    ingest = Ingest(writer)
+    ingest = Ingest(boat, writer)
+    app.state.boat = boat
     app.state.db = db
     app.state.writer = writer
     app.state.ingest = ingest

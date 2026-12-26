@@ -1,6 +1,7 @@
 """Every limit and setting. Each can be changed by an environment variable of the same name."""
 
 import os
+from dataclasses import dataclass
 
 
 def env(name, default):
@@ -18,3 +19,33 @@ WRITE_EVERY = env("WRITE_EVERY", 0.2)  # seconds between database writes
 BATCH_SIZE = env("BATCH_SIZE", 1000)  # most readings in one write
 WAITING_LIMIT = env("WAITING_LIMIT", 13200)  # most readings kept while the database is down
 SIMULATOR_TIMEOUT = env("SIMULATOR_TIMEOUT", 3.0)  # seconds without a status before it is "down"
+
+
+@dataclass(frozen=True)
+class Limits:
+    silent_after: float  # seconds with nothing received
+    live_max_age: float  # oldest a reading may be and still count as LIVE, in seconds
+    frozen_after: int  # identical on-time readings in a row
+
+
+def limits(sensor, silent_after, live_max_age, frozen_after):
+    """One sensor's limits, for example GPS_SILENT_AFTER."""
+    prefix = sensor.upper()
+    return Limits(env(f"{prefix}_SILENT_AFTER", silent_after),
+                  env(f"{prefix}_LIVE_MAX_AGE", live_max_age),
+                  env(f"{prefix}_FROZEN_AFTER", frozen_after))
+
+
+SENSORS = {
+    # Silent after three missing readings at 1 Hz and ten at 20 Hz, so one lost reading does not alert.
+    # The LIVE age is a little over that, so a stopped sensor shows SILENT rather than DELAYED.
+    # GPS moves 13.5 m over 10 readings, so 10 identical ones mean a fault.
+    "gps": limits("gps", 3.0, 3.5, 10),
+    # A healthy battery repeats itself: it changes slowly and reports 10 mV steps.
+    # In 3,000 simulated 10-minute runs the longest identical run never passed 25.
+    "battery": limits("battery", 3.0, 3.5, 30),
+    # Six channels that always jitter, so 20 repeats (1 s) mean a fault.
+    "imu": limits("imu", 0.5, 1.0, 20),
+}
+
+LATE_AFTER = env("LATE_AFTER", 2.0)  # seconds from recorded to received; two 1 Hz periods

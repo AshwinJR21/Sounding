@@ -1,8 +1,11 @@
 """HTTP addresses."""
 
+import time
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Request
+
+from app.rules import iso
 
 router = APIRouter()
 
@@ -29,8 +32,5 @@ async def health(request: Request):
 
 @router.get("/sensors")
 async def sensors(request: Request):
-    now = datetime.now(timezone.utc)
-    return {"sensors": [
-        {"id": sensor_id, "value": value, "age_seconds": round(max(0, (now - recorded_at).total_seconds()), 1)}
-        for sensor_id, (value, recorded_at) in request.app.state.ingest.latest.items()
-    ]}
+    now_utc = datetime.now(timezone.utc)
+    return {"server_time": iso(now_utc), "sensors": request.app.state.boat.snapshot(time.monotonic(), now_utc)}
