@@ -80,6 +80,13 @@ class Database:
             WHERE a.resolved_at IS NULL OR a.id IN (SELECT id FROM alerts ORDER BY id DESC LIMIT $1)
             """, newest)
 
+    async def history(self, sensor_id, since):
+        """Oldest first by the time the sensor recorded them."""
+        rows = await self.pool.fetch(
+            "SELECT recorded_at, value, is_late FROM readings "
+            "WHERE sensor_id = $1 AND recorded_at >= $2 ORDER BY recorded_at", sensor_id, since)
+        return [(row["recorded_at"], json.loads(row["value"]), row["is_late"]) for row in rows]
+
     async def next_alert_id(self):
         return await self.pool.fetchval("SELECT COALESCE(MAX(id), 0) + 1 FROM alerts")
 

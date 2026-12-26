@@ -124,3 +124,30 @@ def test_unknown_addresses_and_wrong_methods():
     for method, path in (("GET", "/auth/login"), ("GET", "/auth/logout"), ("POST", "/auth/me"),
                          ("POST", "/sensors"), ("DELETE", "/alerts"), ("POST", "/health")):
         assert_error(httpx.request(method, URL + path), 405, "method_not_allowed")
+
+
+# Sensors and history
+
+def test_sensors_have_every_field():
+    body = get("/sensors", log_in("viewer")).json()
+    assert body["server_time"].endswith("Z")
+    assert [s["id"] for s in body["sensors"]] == ["gps", "battery", "imu"]
+    fields = {"id", "value", "recorded_at", "received_at", "age_seconds", "state", "reason",
+              "same_value_count", "same_value_limit"}
+    assert all(set(sensor) == fields and sensor["age_seconds"] >= 0 for sensor in body["sensors"])
+
+
+def test_history_is_oldest_first():
+    body = get("/sensors/imu/history?seconds=5", log_in("viewer")).json()
+    times = [point["recorded_at"] for point in body["points"]]
+    assert body["sensor_id"] == "imu" and len(times) > 20 and times == sorted(times)
+    assert set(body["points"][0]) == {"recorded_at", "value", "is_late"}
+
+
+def test_bad_history_requests():
+    token = log_in("viewer")
+    assert_error(get("/sensors/sonar/history", token), 404, "not_found")
+    for seconds in ("0", "601", "abc", "1.5"):
+        assert_error(get(f"/sensors/gps/history?seconds={seconds}", token), 422, "invalid_input")
+    assert_error(get("/sensors/gps/history"), 401, "not_logged_in")
+    assert_error(httpx.post(URL + "/sensors/gps/history"), 405, "method_not_allowed")

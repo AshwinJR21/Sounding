@@ -1,13 +1,14 @@
 """HTTP addresses."""
 
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict
 
 from app import config
 from app.auth import User, api_error, current_user
+from app.db import is_outage
 from app.rules import iso
 
 router = APIRouter()
@@ -75,3 +76,20 @@ async def alerts(request: Request):
 async def sensors(request: Request):
     now_utc = datetime.now(timezone.utc)
     return {"server_time": iso(now_utc), "sensors": request.app.state.boat.snapshot(time.monotonic(), now_utc)}
+
+
+@router.get("/sensors/{sensor_id}/history", dependencies=[Depends(current_user)])
+async def history(sensor_id: str, request: Request, seconds: int = Query(60, ge=1, le=600)):
+    if sensor_id not in config.SENSORS:
+        raise api_error(404, "not_found", "No sensor with that id.")
+    since = datetime.now(timezone.utc) - timedelta(seconds=seconds)
+    try:
+        points = await request.app.state.db.history(sensor_id, since)
+    except Exception as error:
+        if not is_outage(error):
+            raise
+        raise api_error(503, "unavailable", "The database is down, so there is no history.") from None
+    return {"sensor_id": sensor_id, "points": [
+        {"recorded_at": iso(recorded_at), "value": value, "is_late": is_late}
+        for recorded_at, value, is_late in points
+    ]}
