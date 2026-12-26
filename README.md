@@ -100,4 +100,4 @@ Next: clock synchronisation, HTTPS with real passwords, and deleting or summaris
 
 ## More
 
-[Design notes](docs/DESIGN.md) and [how AI was used](docs/AI_USAGE.md).
+[Design notes](docs/DESIGN.md).
