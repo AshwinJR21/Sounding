@@ -1,0 +1,21 @@
+name: sounding
+
+services:
+  db:
+    image: postgres:16.16-alpine
+    environment:
+      POSTGRES_USER: sounding
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sounding}
+      POSTGRES_DB: sounding
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # -h forces TCP, so the temporary server used during first setup does not count as ready.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "sounding"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  db-data:
