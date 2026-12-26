@@ -47,10 +47,11 @@ async def tick(sensor_id, rate, make_value, queue, faults):
         n += 1
 
 
-async def send(client, queue):
+async def send(client, queue, faults):
     """Publishes the oldest reading, and removes it only after the broker confirms it."""
     while True:
-        if not queue:
+        # During a link drop readings stay queued, so afterwards they go out oldest first.
+        if faults.is_on("link_drop") or not queue:
             await asyncio.sleep(0.01)
             continue
         reading = queue[0]
@@ -80,7 +81,7 @@ async def stay_connected(queue, faults):
                 await client.subscribe(COMMAND_TOPIC, qos=1)
                 log.info("connected to the broker")
                 async with asyncio.TaskGroup() as tasks:
-                    tasks.create_task(send(client, queue))
+                    tasks.create_task(send(client, queue, faults))
                     tasks.create_task(listen(client, faults))
         except* aiomqtt.MqttError as errors:
             log.warning("broker lost: %s", errors.exceptions)
